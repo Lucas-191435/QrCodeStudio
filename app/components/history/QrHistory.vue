@@ -156,7 +156,7 @@ async function askClear(): Promise<void> {
           Nenhum QR Code ainda
         </h3>
         <p class="text-sm">
-          Os últimos {{ HISTORY_LIMIT }} QR Codes que você gerar ficam aqui, mesmo depois de fechar o navegador.
+          Os últimos {{ HISTORY_LIMIT }} QR Codes que você salvar ficam aqui, mesmo depois de fechar o navegador.
         </p>
       </div>
 

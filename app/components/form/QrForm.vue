@@ -12,8 +12,10 @@ const props = defineProps<{
   editing: HistoryItem | null
   /** Por que a última tentativa foi bloqueada (ex.: Configuração repetida no histórico). */
   conflict: string | null
-  /** Na Edição: por que "Salvar alterações" está bloqueado, ou null se pode salvar. */
+  /** Por que o "Salvar" está bloqueado, ou null se pode salvar. */
   saveBlock: string | null
+  /** O "Salvar" aparece: na Edição, ou depois da primeira Geração com sucesso. */
+  showSave: boolean
 }>()
 const emit = defineEmits<{ submit: [config: QrConfig], save: [], cancelEdit: [] }>()
 
@@ -186,7 +188,7 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
 
     <div
       class="grid gap-2"
-      :class="editing ? 'sm:grid-cols-2' : ''"
+      :class="showSave ? 'sm:grid-cols-2' : ''"
     >
       <button
         class="btn btn-primary w-full"
@@ -205,18 +207,18 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
       <span>{{ loading ? 'Gerando…' : 'Gerar QR Code' }}</span>
       </button>
       <button
-        v-if="editing"
+        v-if="showSave"
         class="btn btn-secondary w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:hover:border-line-strong"
         type="button"
         :aria-disabled="!!saveBlock || loading"
         :aria-describedby="saveBlock ? 'qr-save-hint' : undefined"
         @click="onSave"
       >
-        <AppIcon name="check" />Salvar alterações
+        <AppIcon name="check" />{{ editing ? 'Salvar alterações' : 'Salvar no histórico' }}
       </button>
     </div>
     <p
-      v-if="editing && saveBlock"
+      v-if="showSave && saveBlock"
       id="qr-save-hint"
       class="-mt-2.5 text-xs text-ink-3"
     >

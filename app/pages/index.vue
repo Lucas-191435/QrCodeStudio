@@ -5,7 +5,7 @@ import { findSameConfig } from '#shared/utils/history'
 import { validateQrConfig } from '#shared/utils/qr-options'
 import type { QrGenerationOutcome } from '~/composables/useQrGenerator'
 import type { ConfirmDialogApi } from '~/utils/confirm'
-import { EDIT_CONFLICT_MESSAGE, editSaveBlock, hasUnsavedPreview } from '~/utils/edit'
+import { currentDraft, EDIT_CONFLICT_MESSAGE, saveBlock as getSaveBlock, showSave as getShowSave } from '~/utils/draft'
 
 const form = ref<QrFormState>(toQrFormState())
 const generator = useQrGenerator()
@@ -14,7 +14,12 @@ const { download } = useQrDownload()
 const toast = useToast()
 
 // Depois da hidratação: o HTML do servidor vem sem o histórico, que só existe no navegador.
-onMounted(() => history.load())
+// O aviso de F5 também só existe no navegador (no servidor não há window).
+onMounted(() => {
+  history.load()
+  window.addEventListener('beforeunload', onBeforeUnload)
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
 
 /** Configuração no Destaque, para o histórico marcar o item correspondente. */
 const currentConfig = computed(() =>
@@ -33,10 +38,25 @@ const formConfig = computed(() => {
   return validation.ok ? validation.config : null
 })
 
-/** Na Edição: por que "Salvar alterações" está bloqueado, ou null se pode salvar. */
-const saveBlock = computed(() => editing.value
-  ? editSaveBlock({ editing: editing.value, form: formConfig.value, shown: currentConfig.value, items: history.items })
-  : null)
+/** O Rascunho: gerado e ainda não salvo (na criação ou na Edição), ou null. */
+const draft = computed(() => currentDraft({
+  editing: editing.value,
+  shown: currentConfig.value,
+  shownKind: generator.shownKind.value,
+  items: history.items
+}))
+
+/** Por que o "Salvar" está bloqueado, ou null se pode salvar. Vale na criação e na Edição. */
+const saveBlock = computed(() => getSaveBlock({
+  editing: editing.value,
+  form: formConfig.value,
+  shown: currentConfig.value,
+  items: history.items
+}))
+
+/** Houve alguma Geração com sucesso nesta página: a partir daí o "Salvar" aparece na criação. */
+const everGenerated = ref(false)
+const showSave = computed(() => getShowSave({ editing: editing.value, everGenerated: everGenerated.value }))
 
 const confirm = useTemplateRef<ConfirmDialogApi>('confirm')
 
@@ -68,10 +88,16 @@ function revealHighlight(): void {
 function notify(outcome: QrGenerationOutcome): void {
   if (!outcome) return
   if (!outcome.ok) toast.error('Não foi possível gerar o QR Code. Veja o motivo no Destaque.')
-  else if (outcome.write.kind === 'none') toast.info('Carregado do histórico.')
-  else if (outcome.write.kind === 'preview') toast.info('Prévia pronta. Clique em "Salvar alterações" para atualizar o histórico.')
-  else if (history.saveError) toast.error('QR Code gerado, mas não foi possível salvá-lo no histórico.')
-  else toast.success('QR Code gerado e salvo no histórico.')
+  else if (outcome.kind === 'show') toast.info('Carregado do histórico.')
+  else if (editing.value) toast.info('QR Code gerado. Clique em "Salvar alterações" para atualizar o histórico.')
+  else if (!draft.value) toast.info('QR Code gerado. Ele já está salvo no histórico.')
+  else toast.info('QR Code gerado. Clique em "Salvar no histórico" para guardá-lo.')
+}
+
+/** Depois de cada Geração: registra que já houve uma com sucesso e avisa. */
+function afterGenerate(outcome: QrGenerationOutcome): void {
+  if (outcome?.ok && outcome.kind === 'generate') everGenerated.value = true
+  notify(outcome)
 }
 
 /** Sai da Edição sem perguntar (o chamador já confirmou, ou não há o que perder). */
@@ -81,49 +107,68 @@ function endEdit(): void {
 }
 
 /**
- * Antes de sair da Edição: se há uma prévia gerada e não salva, pede confirmação.
- * Resolve true se pode sair (e já saiu).
+ * Antes de trocar o formulário (reexibir ou editar um item): se há um Rascunho, pede para
+ * descartá-lo. Resolve true se pode seguir; a Edição, se havia, já terminou.
  */
-async function leaveEdit(): Promise<boolean> {
-  const item = editing.value
-  if (!item) return true
-  if (hasUnsavedPreview(item, currentConfig.value)) {
-    const confirmed = await confirm.value?.open({
-      title: 'Descartar as alterações?',
-      message: `A prévia gerada não foi salva. "${truncateText(item.config.data)}" continua como estava no histórico.`,
-      confirmLabel: 'Descartar',
-      confirmIcon: 'close'
-    })
-    if (!confirmed) return false
-  }
+async function leaveDraft(): Promise<boolean> {
+  if (draft.value && !(await confirmDiscard())) return false
   endEdit()
   return true
 }
 
+/** Diálogo de descartar o Rascunho, com o texto do modo atual. */
+async function confirmDiscard(): Promise<boolean> {
+  const item = editing.value
+  const confirmed = await confirm.value?.open(item
+    ? {
+        title: 'Descartar as alterações?',
+        message: `O QR Code gerado não foi salvo. "${truncateText(item.config.data)}" continua como estava no histórico.`,
+        confirmLabel: 'Descartar',
+        confirmIcon: 'close'
+      }
+    : {
+        title: 'Descartar o QR Code não salvo?',
+        message: `"${truncateText(draft.value?.data ?? '')}" ainda não foi salvo no histórico.`,
+        confirmLabel: 'Descartar',
+        confirmIcon: 'close'
+      })
+  return confirmed === true
+}
+
+/** F5 ou fechar a aba com um Rascunho: o navegador mostra o aviso padrão dele. */
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!draft.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+/** "Gerar": mostra no Destaque sem gravar. Quem grava é o "Salvar". */
 async function onSubmit(config: QrConfig): Promise<void> {
   const item = editing.value
-  if (!item) {
-    const pending = generator.generate(config)
-    revealHighlight()
-    notify(await pending)
-    return
-  }
-  // Edição: "Gerar" só mostra a prévia; quem grava é o "Salvar alterações".
-  // Ficaria igual a outro item: bloqueia antes de chamar a API.
-  if (findSameConfig(history.items, config, item.id)) {
+  // Edição que ficaria igual a outro item: bloqueia antes de chamar a API.
+  if (item && findSameConfig(history.items, config, item.id)) {
     conflict.value = EDIT_CONFLICT_MESSAGE
     return
   }
-  const pending = generator.preview(config)
+  const pending = generator.generate(config)
   revealHighlight()
-  notify(await pending)
+  afterGenerate(await pending)
 }
 
-/** Salva a Edição: grava a Configuração que o Destaque mostra. A imagem já veio; não chama a API de novo. */
+/**
+ * "Salvar": grava a Configuração que o Destaque mostra. A imagem já veio; não chama a API de novo.
+ * Na criação, grava um item novo; na Edição, substitui o item e sai da Edição.
+ */
 async function onSave(): Promise<void> {
   const item = editing.value
   const config = formConfig.value
-  if (!item || !config || saveBlock.value) return
+  if (!config || saveBlock.value) return
+  if (!item) {
+    await history.add(config)
+    if (history.saveError) toast.error('O QR Code está na lista desta aba, mas não foi possível salvá-lo neste navegador.')
+    else toast.success('QR Code salvo no histórico.')
+    return
+  }
   await history.replace(item.id, config)
   endEdit()
   if (history.saveError) toast.error('As alterações valem nesta aba, mas não foi possível salvá-las neste navegador.')
@@ -132,7 +177,7 @@ async function onSave(): Promise<void> {
 
 /** Clique no histórico: preenche o formulário e reexibe no Destaque, sem gravar de novo. */
 async function onSelect(item: HistoryItem): Promise<void> {
-  if (!(await leaveEdit())) return
+  if (!(await leaveDraft())) return
   form.value = toQrFormState(item.config)
   const pending = generator.show(item.config)
   revealHighlight()
@@ -142,7 +187,7 @@ async function onSelect(item: HistoryItem): Promise<void> {
 /** Editar: abre o item no formulário (e no Destaque) e leva o foco ao Conteúdo. */
 async function onEdit(item: HistoryItem): Promise<void> {
   if (editing.value?.id !== item.id) {
-    if (!(await leaveEdit())) return
+    if (!(await leaveDraft())) return
     editing.value = item
     form.value = toQrFormState(item.config)
     void generator.show(item.config)
@@ -151,12 +196,25 @@ async function onEdit(item: HistoryItem): Promise<void> {
   document.getElementById('qr-data')?.focus({ preventScroll: true })
 }
 
+/**
+ * Cancelar a Edição. Sem Rascunho, sai e mantém o formulário. Com Rascunho, pede para descartar;
+ * "Descartar" volta o formulário e o Destaque ao item original, que já está salvo (D13).
+ */
 async function onCancelEdit(): Promise<void> {
-  await leaveEdit()
+  const item = editing.value
+  if (!item) return
+  if (!draft.value) {
+    endEdit()
+    return
+  }
+  if (!(await confirmDiscard())) return
+  endEdit()
+  form.value = toQrFormState(item.config)
+  await generator.show(item.config)
 }
 
 async function onRetry(): Promise<void> {
-  notify(await generator.retry())
+  afterGenerate(await generator.retry())
 }
 
 function onDownload(): void {
@@ -218,6 +276,7 @@ async function onClear(): Promise<void> {
           :editing="editing"
           :conflict="conflict"
           :save-block="saveBlock"
+          :show-save="showSave"
           @submit="onSubmit"
           @save="onSave"
           @cancel-edit="onCancelEdit"

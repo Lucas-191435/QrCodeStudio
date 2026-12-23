@@ -1,6 +1,6 @@
 # QR Code Studio
 
-Gerador de QR Codes feito com **Nuxt 4 + TypeScript**, rodando com **Bun**. Você digita um texto ou URL, escolhe tamanho, cores e formato, e a imagem é gerada na hora pela API pública do [goQR.me](https://goqr.me/api/). Os últimos 10 QR Codes ficam num histórico do navegador e podem ser reabertos ou baixados.
+Gerador de QR Codes feito com **Nuxt 4 + TypeScript**, rodando com **Bun**. Você digita um texto ou URL, escolhe tamanho, cores e formato, e a imagem é gerada na hora pela API pública do [goQR.me](https://goqr.me/api/). Os QR Codes que você salvar (os últimos 10) ficam num histórico do navegador e podem ser reabertos, editados ou baixados.
 
 ## Como rodar
 
@@ -53,10 +53,12 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 - **Geração:** conteúdo livre (texto ou URL), tamanho (atalhos de 150, 300, 500 e 1000 px, ou um valor de 10 a 1000), cor do QR, cor de fundo e formato (PNG, JPEG ou SVG).
 - **Validação no formulário:** mensagem em cada campo, foco no primeiro campo com erro, contador de bytes do conteúdo e aviso quando o contraste entre as cores é baixo demais para leitores de QR Code.
 - **Destaque:** a imagem gerada, com estados de vazio, carregando, erro (com "Tentar de novo" quando faz sentido) e sucesso.
-- **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`).
-- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Clicar num item recarrega o formulário e o Destaque. Gerar de novo a mesma configuração sobe o item para o topo, sem duplicar. Dá para limpar tudo, com confirmação.
-- **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma prévia não salva pede confirmação. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
-- **Feedback:** avisos curtos (toasts) ao gerar e salvar, ao gerar uma prévia e ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
+- **Gerar e depois salvar.** "Gerar QR Code" mostra o resultado no Destaque sem gravar nada. Depois da primeira geração aparece o "Salvar no histórico", que grava o que o Destaque mostra, sem chamar a API de novo. Ele fica bloqueado, com uma dica, quando o formulário mudou depois de gerar ou quando aquele QR Code já está salvo. Gerar algo que já está no histórico só marca o item.
+- **QR Code não salvo:** reexibir ou editar um item com um QR gerado e ainda não salvo pede para descartá-lo antes. F5 ou fechar a aba nesse estado mostra o aviso do navegador. Excluir outro item ou limpar o histórico não mexe no QR não salvo.
+- **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`), salvo ou não.
+- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Clicar num item recarrega o formulário e o Destaque. A mesma configuração nunca aparece duas vezes. Dá para limpar tudo, com confirmação.
+- **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma versão gerada e não salva pede confirmação; em "Cancelar", descartar volta o formulário ao item original. Salvar sem mudar nada só sobe o item para o topo. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
+- **Feedback:** avisos curtos (toasts) ao gerar (dizendo o que fazer para salvar), ao salvar no histórico, ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
 - **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
 
 ## Arquitetura
@@ -90,6 +92,7 @@ tests/                   testes com bun test (shared/, app/ e server/)
 
 ### Decisões técnicas
 
+- **Salvar é uma ação explícita.** O enunciado fala em histórico dos QR Codes gerados. Escolhi gravar só o que a pessoa salva: assim o histórico guarda o que ela quis manter, e não cada teste de cor ou tamanho, e o aviso "ao salvar no histórico" corresponde a uma ação de verdade. Depois de cada geração, um aviso explica como salvar. O gerador só mostra a imagem; quem grava é a página, com o mesmo fluxo para criar e para editar.
 - **Proxy no servidor (`server/api/qr`)** em vez de chamar o goQR.me direto do navegador. Detalhes na seção seguinte.
 - **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `replace`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
 - **Histórico só no navegador.** O `localStorage` não existe no servidor. Por isso o HTML do servidor vem com um esqueleto no lugar da lista, e o histórico é lido depois que a página carrega, sem diferença de hidratação. O que está salvo é validado na leitura: dados corrompidos, de outra versão ou inválidos são descartados sem quebrar a página. Se o navegador bloquear o armazenamento ou ele encher, a app avisa e o histórico vale só até fechar a aba.
@@ -97,7 +100,7 @@ tests/                   testes com bun test (shared/, app/ e server/)
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 102 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico e da edição, o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
+- **Testes:** 110 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
 
 ## Integração com o goQR.me
 
