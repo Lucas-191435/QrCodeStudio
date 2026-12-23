@@ -3,7 +3,7 @@ import type { ContentType } from '../../shared/types/content'
 /** Símbolos desenhados em AppIconSprite.vue (`#icon-<nome>`). */
 export type IconName =
   | 'qr' | 'download' | 'history' | 'trash' | 'retry' | 'alert'
-  | 'check' | 'wifi-off' | 'clock' | 'cloud' | 'plus' | 'spark' | 'close' | 'edit'
+  | 'check' | 'wifi-off' | 'clock' | 'cloud' | 'plus' | 'spark' | 'close' | 'edit' | 'share'
   | 'text' | 'link' | 'wifi' | 'eye' | 'eye-off' | 'shield' | 'pix' | 'user' | 'app' | 'chat'
 
 /** O ícone de cada Tipo de conteúdo. */
