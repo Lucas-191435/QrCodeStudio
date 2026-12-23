@@ -1,0 +1,245 @@
+/*
+ * Estilos globais, com Tailwind CSS v4.
+ *
+ * - @theme: tokens da identidade visual. Paleta das cores globais de supranet.com.br
+ *   (primária #FA4616, secundária #012D3D, fundo #F3F1EC), com ajustes de contraste WCAG AA.
+ *   Cada token vira utilitário: --color-navy gera bg-navy, text-navy, border-navy...
+ * - @layer components: só os primitivos usados em mais de um componente (botão, cartão, pílula).
+ *   O resto é escrito com utilitários direto no template.
+ */
+@import "tailwindcss";
+
+@theme {
+  /* Só a paleta do projeto: as cores padrão do Tailwind ficam de fora, para não escaparem do tema. */
+  --color-*: initial;
+  --color-white: #fff;
+  --color-black: #000;
+
+  /* marca */
+  --color-brand: #fa4616;               /* ícones, foco e realces. Branco sobre ele = 3,5:1: não usar com texto pequeno */
+  --color-brand-action: #d4380b;        /* fundo de botões com texto branco: 4,8:1 */
+  --color-brand-action-hover: #b8300a;
+  --color-brand-ink: #c9340a;           /* texto laranja sobre fundo claro: 5,3:1 */
+  --color-brand-soft: #ffede5;
+  --color-navy: #012d3d;                /* cabeçalho, títulos, seleção. Branco sobre ele = 14,5:1 */
+  --color-navy-accent: #ff7a4d;         /* texto laranja sobre o azul-petróleo: 5,6:1 */
+
+  /* superfícies */
+  --color-canvas: #f3f1ec;
+  --color-surface: #fff;
+  --color-surface-2: #faf8f4;
+  --color-sunken: #ece9e2;
+  --color-shimmer: #f7f5f0;
+  --color-line: #e4e0d8;
+  --color-line-strong: #cfc9be;
+
+  /* texto */
+  --color-ink: #262626;
+  --color-ink-2: #4f4d49;
+  --color-ink-3: #6d6d6d;               /* o #7A7A7A do site dá 4,3:1; este dá 5,2:1 */
+
+  /* semânticas: sempre com texto e ícone, nunca só a cor */
+  --color-ok: #1b7a3c;
+  --color-ok-soft: #e5f4ea;
+  --color-warn: #8a5a00;
+  --color-warn-ink: #5f3d00;
+  --color-warn-soft: #fff2cf;
+  --color-err: #b3171b;                 /* branco sobre ele = 6,6:1 */
+  --color-err-hover: #94110f;
+  --color-err-soft: #fde9e9;
+
+  /* ícones dos toasts, sobre o azul-petróleo */
+  --color-toast-ok: #5bc781;
+  --color-toast-info: #8fc3ff;
+
+  /* tipografia: Titillium Web, a fonte do site (a Rotunda dos títulos do site é comercial) */
+  --font-sans: "Titillium Web", system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
+  --font-mono: ui-monospace, sfmono-regular, menlo, consolas, monospace;
+
+  --text-*: initial;
+  --text-2xs: 11px;
+  --text-2xs--line-height: 1.3;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13.5px;
+  --text-sm--line-height: 1.45;
+  --text-base: 15px;
+  --text-base--line-height: 1.5;
+  --text-lg: 17px;
+  --text-lg--line-height: 1.3;
+  --text-xl: 18px;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 1.1;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 1.1;
+
+  /* forma */
+  --radius-card: 18px;
+  --shadow-*: initial;
+  --shadow-soft: 0 1px 2px rgb(1 45 61 / 6%), 0 1px 1px rgb(1 45 61 / 4%);
+  --shadow-raised: 0 14px 34px -10px rgb(1 45 61 / 22%), 0 2px 6px rgb(1 45 61 / 6%);
+  --shadow-cta: 0 8px 18px -8px rgb(250 70 22 / 80%);
+  --shadow-selected: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-navy);
+
+  /* pontos de quebra do layout: 560px (celular) e 960px (duas colunas) */
+  --breakpoint-sm: 35rem;
+  --breakpoint-lg: 60rem;
+
+  /* movimento */
+  --animate-pop: pop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1.15) both;
+  --animate-fade-in: fade-in 0.35s both;
+  --animate-shimmer: shimmer 1.2s linear infinite;
+  --animate-spin: spin 0.8s linear infinite;
+
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.94); }
+  }
+
+  @keyframes fade-in {
+    from { opacity: 0.001; transform: translateY(6px); }
+  }
+
+  @keyframes shimmer {
+    to { background-position: -250% 0; }
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-canvas text-base text-ink antialiased;
+  }
+
+  /* O preflight do Tailwind deixa o cursor padrão em botões. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  a {
+    @apply text-brand-ink;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Ícone de linha do sprite (AppIcon). O tamanho muda com um utilitário: <AppIcon class="size-4" />. */
+  .icon {
+    @apply size-4.5 shrink-0 fill-none stroke-current;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Botões em pílula, como os CTAs do site. */
+  .btn {
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-full border border-transparent px-5.5
+      text-base font-bold whitespace-nowrap no-underline transition-[background-color,border-color,transform] duration-150
+      active:translate-y-px disabled:cursor-progress disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply bg-brand-action text-white shadow-cta enabled:hover:bg-brand-action-hover;
+  }
+
+  .btn-secondary {
+    @apply border-line-strong bg-surface text-navy hover:border-navy;
+  }
+
+  .btn-ghost {
+    @apply bg-transparent px-3 text-ink-2 hover:bg-sunken hover:text-ink;
+  }
+
+  .btn-danger {
+    @apply bg-err text-white hover:bg-err-hover;
+  }
+
+  .btn-sm {
+    @apply h-8.5 px-3.5 text-sm;
+  }
+
+  /* Cartão com cabeçalho numerado (passo 1, passo 2...). */
+  .card {
+    @apply min-w-0 rounded-card border border-line bg-surface shadow-soft;
+  }
+
+  .card-head {
+    @apply flex flex-wrap items-center gap-2.5 px-5 pt-4.5;
+  }
+
+  .card-title {
+    @apply text-lg font-bold tracking-[-0.01em] text-navy;
+  }
+
+  .step {
+    @apply grid size-6 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-bold text-brand-ink;
+  }
+
+  .field-label {
+    @apply text-sm font-bold text-navy;
+  }
+
+  /* Etiquetas de estado e de metadados. */
+  .pill {
+    @apply inline-flex h-6.5 items-center gap-1.5 rounded-full bg-sunken px-2.75 text-xs font-bold whitespace-nowrap
+      text-ink-2 tabular-nums;
+  }
+
+  .pill-ok {
+    @apply bg-ok-soft text-ok;
+  }
+
+  .pill-err {
+    @apply bg-err-soft text-err;
+  }
+
+  .pill-navy {
+    @apply bg-navy text-white;
+  }
+}
+
+/* Largura e margens laterais das faixas da página, respeitando a área segura de telas com recorte. */
+@utility page-x {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-left: max(28px, env(safe-area-inset-left, 0px));
+  padding-right: max(28px, env(safe-area-inset-right, 0px));
+
+  @variant max-sm {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Fundo pontilhado da área de Destaque. */
+@utility bg-dots {
+  background:
+    radial-gradient(circle at 1px 1px, rgb(1 45 61 / 10%) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    var(--color-surface-2);
+}
+
+/* Brilho que percorre o esqueleto de carregamento (use com animate-shimmer). */
+@utility bg-shimmer {
+  background: linear-gradient(100deg, var(--color-sunken) 30%, var(--color-shimmer) 50%, var(--color-sunken) 70%) 0 0 /
+    250% 100%;
+}

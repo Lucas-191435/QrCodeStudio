@@ -1,0 +1,126 @@
+# QR Code Studio
+
+Gerador de QR Codes feito com **Nuxt 4 + TypeScript**, rodando com **Bun**. Você digita um texto ou URL, escolhe tamanho, cores e formato, e a imagem é gerada na hora pela API pública do [goQR.me](https://goqr.me/api/). Os últimos 10 QR Codes ficam num histórico do navegador e podem ser reabertos ou baixados.
+
+## Como rodar
+
+Só é preciso **Docker** e **conexão com a internet** (para a API do goQR.me).
+
+```bash
+# 1. Clonar (ou baixar e descompactar o .zip)
+git clone <url-do-repositório> qr-code-studio
+cd qr-code-studio
+
+# 2. Buildar a imagem
+docker build -t qr-code-studio .
+
+# 3. Rodar o container
+docker run -p 3000:3000 qr-code-studio
+```
+
+A aplicação sobe em **http://localhost:3000**, em modo produção. `Ctrl+C` para o container.
+
+O mesmo também funciona com `docker compose up --build`.
+
+### Porta e variáveis de ambiente
+
+Nenhuma variável é obrigatória: a imagem já vem com os valores abaixo.
+
+| Variável | Padrão | Para que serve |
+| --- | --- | --- |
+| `PORT` | `3000` | Porta do servidor dentro do container. |
+| `HOST` | `0.0.0.0` | Interface em que o servidor escuta. |
+| `NUXT_GOQR_BASE_URL` | `https://api.qrserver.com/v1/create-qr-code/` | Endereço da API do goQR.me. Útil para apontar para outro servidor ou simular falhas. |
+
+Exemplo, subindo na porta 8080 da sua máquina: `docker run -p 8080:3000 qr-code-studio`.
+
+### Desenvolvimento (opcional)
+
+Com [Bun](https://bun.sh) 1.5.0 instalado:
+
+| Comando | O que faz |
+| --- | --- |
+| `bun run menu` | Menu interativo com todos os comandos abaixo e os de Docker (setas ou número, Enter executa). |
+| `bun install` | Instala as dependências. |
+| `bun run dev` | Servidor de desenvolvimento em http://localhost:3000. |
+| `bun run test` | Testes unitários (`bun test`). |
+| `bun run lint` | ESLint. |
+| `bun run typecheck` | Checagem de tipos (`vue-tsc`). |
+| `bun run build` e `bun run preview` | Build de produção e servidor local dele. |
+
+## Funcionalidades
+
+- **Geração:** conteúdo livre (texto ou URL), tamanho (atalhos de 150, 300, 500 e 1000 px, ou um valor de 10 a 1000), cor do QR, cor de fundo e formato (PNG, JPEG ou SVG).
+- **Validação no formulário:** mensagem em cada campo, foco no primeiro campo com erro, contador de bytes do conteúdo e aviso quando o contraste entre as cores é baixo demais para leitores de QR Code.
+- **Destaque:** a imagem gerada, com estados de vazio, carregando, erro (com "Tentar de novo" quando faz sentido) e sucesso.
+- **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`).
+- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Clicar num item recarrega o formulário e o Destaque. Gerar de novo a mesma configuração sobe o item para o topo, sem duplicar. Dá para limpar tudo, com confirmação.
+- **Feedback:** avisos curtos (toasts) ao gerar e salvar, ao carregar do histórico, ao baixar, ao limpar e quando algo falha.
+- **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
+
+## Arquitetura
+
+```
+app/                     interface (Vue), roda no navegador e no SSR
+├── pages/index.vue      a página: liga formulário, Destaque e histórico
+├── layouts/default.vue  cabeçalho, rodapé e área dos avisos
+├── components/          QrForm (+ campos), QrHighlight, QrHistory, QrHistoryItem, AppToasts…
+├── composables/         useQrGenerator, useQrDownload, useToast
+├── stores/history.ts    store Pinia do histórico
+├── repositories/        local-history.ts: adaptador localStorage
+├── plugins/             history.client.ts: liga a store ao adaptador
+├── utils/               cliente do proxy, nome do arquivo, opções do formulário…
+└── assets/css/main.css  Tailwind CSS v4 e os tokens da identidade visual
+server/                  Nitro (servidor do Nuxt)
+├── api/qr.get.ts        GET /api/qr: proxy para o goQR.me
+├── utils/goqr.ts        chamada ao goQR, timeout e classificação de erros
+└── plugins/shutdown.ts  encerra o servidor ao receber SIGTERM/SIGINT
+shared/                  código usado pelos dois lados, sem dependência do Nuxt
+├── types/               QrConfig, QrError, HistoryItem, HistoryRepository
+└── utils/               validação, montagem das URLs, regras do histórico, contraste
+tests/                   testes com bun test (shared/, app/ e server/)
+```
+
+**Regras de dependência:** componentes falam com composables e stores, nunca com `fetch` ou `localStorage`. Regras de negócio (validação, limites, montagem de URL, inserção no histórico) ficam em `shared/`, como funções puras. Assim o navegador e o servidor validam com o mesmo código, e tudo isso é testável sem o Nuxt.
+
+### Decisões técnicas
+
+- **Proxy no servidor (`server/api/qr`)** em vez de chamar o goQR.me direto do navegador. Detalhes na seção seguinte.
+- **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
+- **Histórico só no navegador.** O `localStorage` não existe no servidor. Por isso o HTML do servidor vem com um esqueleto no lugar da lista, e o histórico é lido depois que a página carrega, sem diferença de hidratação. O que está salvo é validado na leitura: dados corrompidos, de outra versão ou inválidos são descartados sem quebrar a página. Se o navegador bloquear o armazenamento ou ele encher, a app avisa e o histórico vale só até fechar a aba.
+- **O histórico guarda a configuração, não a imagem.** A imagem "sempre vem da API". As miniaturas são pedidas ao proxy com 96 px, em vez do tamanho original, e com `loading="lazy"`.
+- **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
+- **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
+- **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
+- **Testes:** 86 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico, o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
+
+## Integração com o goQR.me
+
+O navegador nunca chama o goQR.me direto. Ele pede a imagem ao nosso endpoint:
+
+```
+GET /api/qr?data=<conteúdo>&size=300&color=%23000000&bgColor=%23ffffff&format=png
+```
+
+1. **Validação.** O endpoint valida a configuração com as mesmas regras do formulário (`shared/utils/qr-options.ts`). Configuração inválida recebe `400`, com uma mensagem em português e o campo com erro.
+2. **Chamada.** Monta a URL do goQR (`create-qr-code/?data=…&size=300x300&color=000000&bgcolor=ffffff&format=png`), com as cores sem `#` e o fundo sempre explícito. Espera até 8 s.
+3. **Conferência da resposta.** Confere o status, o tipo da imagem e, no PNG, as dimensões. Isso é necessário porque o goQR.me não documenta erros, e os testes com requisições reais mostraram que:
+   - sem conteúdo, ele responde `400` com texto puro;
+   - com conteúdo longo demais (cerca de 2.900 bytes em UTF-8), ele responde **`200` com uma imagem PNG escrita "ERROR"**, mesmo quando o pedido era SVG ou JPEG;
+   - tamanho, formato ou cor inválidos são trocados pelo padrão, sem aviso.
+
+   Por isso o limite do conteúdo é contado em bytes (acentos e emojis ocupam mais), e a validação acontece do nosso lado.
+4. **Resposta.** Em caso de sucesso, devolve a imagem com cache de 7 dias (a mesma configuração sempre gera a mesma imagem) e uma política de segurança restrita, já que o SVG é servido pelo nosso domínio. Em caso de falha, devolve JSON com um código e uma mensagem pronta para o usuário: `upstream` (`502`), quando o goQR falhou ou respondeu algo que não é a imagem pedida, ou `timeout` (`504`). Nenhum stack trace chega ao navegador.
+
+No navegador, `app/utils/qr-client.ts` transforma qualquer falha numa mensagem amigável: sem conexão, demorou demais, serviço falhou ou campo inválido. O navegador espera até 15 s, mais que o servidor, para o `504` dele chegar primeiro. A imagem recebida vira um blob local, e o download usa esse blob, sem nova requisição e sem depender de CORS.
+
+**Por que um proxy:** a validação e o tratamento de erro ficam num lugar só, o comportamento estranho do goQR fica escondido do navegador, a imagem é servida com cache, o endereço da API é configurável (`NUXT_GOQR_BASE_URL`) e o download não depende das regras de CORS de terceiros.
+
+## O que ficou de fora e como eu faria
+
+- **Histórico no servidor (SQLite).** Ficou de fora porque o container da avaliação roda sem volume (o arquivo do banco sumiria com o container) e, sem login, um banco no servidor misturaria o histórico de todo mundo. Para fazer: criar `server/api/history` com `bun:sqlite` (já vem no Bun, sem compilar nada no Docker), identificar o usuário por um cookie de sessão anônima, escrever um adaptador `app/repositories/api-history.ts` que implementa `HistoryRepository` chamando essa API, e trocá-lo no plugin `history.client.ts`. A store, os composables e os componentes não mudam. No Docker, persistir com `-v qr-data:/app/.data`.
+- **Preferências padrão** (tamanho e formato iniciais), que o enunciado lista como opcional. Seria uma segunda store no mesmo padrão: interface de repositório, adaptador `localStorage` e leitura depois da hidratação.
+- **Remover um item só do histórico.** A store e o repositório já têm `remove`; falta o botão na tela.
+- **Cache das imagens no servidor** com `useStorage()` do Nitro. Hoje o cache é só HTTP, no navegador.
+- **Testes de ponta a ponta e de componentes.** Os fluxos foram conferidos num Chrome automatizado contra o container de produção, mas esses scripts não estão no repositório. O próximo passo seria Playwright no CI e testes de componente com Vitest e `@nuxt/test-utils`.
+- **Extras sugeridos no enunciado:** modelos prontos (Wi-Fi, contato, URL) e tema escuro.

@@ -1,0 +1,7 @@
+{
+  "extends": "../.nuxt/tsconfig.shared.json",
+  "compilerOptions": {
+    "types": ["bun"]
+  },
+  "include": ["./**/*.ts"]
+}

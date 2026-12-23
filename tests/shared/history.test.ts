@@ -1,0 +1,111 @@
+import { describe, expect, test } from 'bun:test'
+import type { HistoryItem } from '../../shared/types/history'
+import type { QrConfig } from '../../shared/types/qr'
+import {
+  addToHistory,
+  createHistoryId,
+  createHistoryItem,
+  HISTORY_LIMIT,
+  parseHistoryItem,
+  parseStoredHistory,
+  sameQrConfig,
+  serializeHistory
+} from '../../shared/utils/history'
+
+const config = (data: string, overrides: Partial<QrConfig> = {}): QrConfig =>
+  ({ data, size: 300, color: '#000000', bgColor: '#ffffff', format: 'png', ...overrides })
+
+const item = (data: string, overrides: Partial<QrConfig> = {}): HistoryItem =>
+  ({ id: `id-${data}-${overrides.size ?? 300}`, config: config(data, overrides), createdAt: '2026-12-22T10:00:00.000Z' })
+
+describe('sameQrConfig', () => {
+  test('compara todos os campos', () => {
+    expect(sameQrConfig(config('a'), config('a'))).toBe(true)
+    expect(sameQrConfig(config('a'), config('b'))).toBe(false)
+    expect(sameQrConfig(config('a'), config('a', { size: 500 }))).toBe(false)
+    expect(sameQrConfig(config('a'), config('a', { color: '#012d3d' }))).toBe(false)
+    expect(sameQrConfig(config('a'), config('a', { bgColor: '#f3f1ec' }))).toBe(false)
+    expect(sameQrConfig(config('a'), config('a', { format: 'svg' }))).toBe(false)
+  })
+})
+
+describe('addToHistory', () => {
+  test('põe o novo no topo', () => {
+    const result = addToHistory([item('a')], item('b'))
+    expect(result.map(i => i.config.data)).toEqual(['b', 'a'])
+  })
+
+  test('a mesma Configuração sobe para o topo, sem duplicar', () => {
+    const repeated = { ...item('a'), id: 'novo' }
+    const result = addToHistory([item('c'), item('b'), item('a')], repeated)
+    expect(result.map(i => i.id)).toEqual(['novo', 'id-c-300', 'id-b-300'])
+  })
+
+  test('mesmo conteúdo com outro tamanho é outro item', () => {
+    expect(addToHistory([item('a')], item('a', { size: 500 }))).toHaveLength(2)
+  })
+
+  test('corta no limite, tirando os mais antigos', () => {
+    const items = Array.from({ length: HISTORY_LIMIT }, (_, i) => item(`q${i}`))
+    const result = addToHistory(items, item('novo'))
+    expect(result).toHaveLength(HISTORY_LIMIT)
+    expect(result[0]!.config.data).toBe('novo')
+    expect(result.at(-1)!.config.data).toBe(`q${HISTORY_LIMIT - 2}`)
+  })
+
+  test('não altera a lista recebida', () => {
+    const items = [item('a')]
+    addToHistory(items, item('b'))
+    expect(items).toHaveLength(1)
+  })
+})
+
+describe('createHistoryItem / createHistoryId', () => {
+  test('cria item com id único e data ISO', () => {
+    const now = new Date('2026-12-22T12:00:00.000Z')
+    const created = createHistoryItem(config('a'), now)
+    expect(created.createdAt).toBe('2026-12-22T12:00:00.000Z')
+    expect(created.config).toEqual(config('a'))
+    expect(createHistoryId()).not.toBe(createHistoryId())
+  })
+})
+
+describe('parseHistoryItem', () => {
+  test('aceita item válido e normaliza as cores', () => {
+    const raw = { id: 'x', createdAt: '2026-12-22T10:00:00.000Z', config: { ...config('a'), color: '012D3D' } }
+    expect(parseHistoryItem(raw)?.config.color).toBe('#012d3d')
+  })
+
+  test.each([
+    ['nulo', null],
+    ['texto', 'oi'],
+    ['sem id', { createdAt: '2026-12-22T10:00:00.000Z', config: config('a') }],
+    ['data inválida', { id: 'x', createdAt: 'ontem', config: config('a') }],
+    ['sem config', { id: 'x', createdAt: '2026-12-22T10:00:00.000Z' }],
+    ['config inválida', { id: 'x', createdAt: '2026-12-22T10:00:00.000Z', config: config('a', { size: 5000 }) }]
+  ])('rejeita %s', (_, raw) => {
+    expect(parseHistoryItem(raw)).toBeNull()
+  })
+})
+
+describe('parseStoredHistory / serializeHistory', () => {
+  test('ida e volta', () => {
+    const items = [item('a'), item('b')]
+    expect(parseStoredHistory(serializeHistory(items))).toEqual(items)
+  })
+
+  test.each([
+    ['vazio', null],
+    ['JSON inválido', '{quebrado'],
+    ['versão desconhecida', JSON.stringify({ version: 2, items: [item('a')] })],
+    ['sem lista', JSON.stringify({ version: 1 })],
+    ['array solto', JSON.stringify([item('a')])]
+  ])('%s vira lista vazia', (_, raw) => {
+    expect(parseStoredHistory(raw)).toEqual([])
+  })
+
+  test('descarta itens inválidos e repetidos, e corta no limite', () => {
+    const raw = JSON.stringify({ version: 1, items: [item('a'), { id: 'ruim' }, { ...item('a'), id: 'repetido' }, item('b'), item('c')] })
+    expect(parseStoredHistory(raw, 2).map(i => i.id)).toEqual(['id-a-300', 'id-b-300'])
+  })
+})

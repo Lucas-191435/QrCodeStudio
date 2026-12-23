@@ -16,6 +16,7 @@ docker-compose.yml
 .output
 .nuxt
 .nitro
+.data
 dist
 
 # Dependencies
@@ -62,6 +63,9 @@ test
 README.md
 *.md
 !package.json
+
+# Menu de comandos de desenvolvimento
+menu.ts
 
 # Cache
 .cache

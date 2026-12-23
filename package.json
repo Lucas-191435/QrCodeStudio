@@ -4,30 +4,35 @@
   "description": "QR Code generator with Nuxt 4, TypeScript and Bun",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
-    "build": "nuxt build",
-    "dev": "nuxt dev",
-    "generate": "nuxt generate",
-    "preview": "nuxt preview",
-    "postinstall": "nuxt prepare",
-    "lint": "eslint .",
-    "typecheck": "nuxt typecheck"
+    "menu": "bun menu.ts",
+    "build": "bun --bun nuxt build",
+    "dev": "bun --bun nuxt dev",
+    "generate": "bun --bun nuxt generate",
+    "preview": "bun --bun nuxt preview",
+    "postinstall": "bun --bun nuxt prepare",
+    "lint": "bun --bun eslint .",
+    "typecheck": "bun --bun nuxt typecheck",
+    "test": "bun test"
   },
   "dependencies": {
-    "@nuxt/eslint": "^0.7.4",
-    "@pinia/nuxt": "^0.9.0",
-    "nuxt": "^4.0.0",
-    "pinia": "^2.3.0",
-    "vue": "^3.5.13"
+    "@pinia/nuxt": "^1.0.4",
+    "nuxt": "^4.7.1",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@nuxt/devtools": "^1.6.4",
-    "@types/node": "^22.10.5",
-    "typescript": "^5.7.2",
-    "vue-tsc": "^2.2.0"
+    "@nuxt/eslint": "^1.17.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6",
+    "vue-tsc": "^3.4.4"
   },
   "engines": {
-    "node": ">=18.0.0",
-    "bun": ">=1.0.0"
+    "bun": ">=1.5.0"
   }
 }
