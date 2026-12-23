@@ -38,6 +38,7 @@ const GROUPS: MenuGroup[] = [
     items: [
       { label: 'Instalar dependências', cmd: 'bun install' },
       { label: 'Servidor de desenvolvimento', cmd: 'bun run dev' },
+      { label: 'redes de desenvolvimento', cmd: 'bun run dev -- --host' },
       { label: 'Build de produção e preview local', cmd: 'bun run build && bun run preview' }
     ]
   },
