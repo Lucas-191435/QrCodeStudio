@@ -1,5 +1,5 @@
 import type { QrConfig, QrError } from '../../shared/types/qr'
-import { isQrError } from '../../shared/utils/qr-error'
+import { isQrError, rateLimitedError } from '../../shared/utils/qr-error'
 import { buildProxyUrl } from '../../shared/utils/qr-url'
 
 /** Maior que o timeout do proxy (8 s), para o 504 do servidor chegar antes do timeout do navegador. */
@@ -25,6 +25,12 @@ export interface FetchQrBlobOptions {
   fetch?: (url: string, init: RequestInit) => Promise<Response>
 }
 
+/** Segundos do cabeçalho Retry-After, quando ele vem em segundos (e não como data). */
+function retryAfter(response: Response): number | undefined {
+  const value = Number(response.headers.get('retry-after'))
+  return Number.isInteger(value) && value > 0 ? value : undefined
+}
+
 async function errorFromResponse(response: Response): Promise<QrError> {
   try {
     const body: unknown = await response.json()
@@ -34,6 +40,7 @@ async function errorFromResponse(response: Response): Promise<QrError> {
   catch {
     // Corpo que não é JSON: cai na classificação pelo status.
   }
+  if (response.status === 429) return rateLimitedError(retryAfter(response))
   if (response.status === 504) return { code: 'timeout', message: MESSAGES.timeout }
   return { code: 'upstream', message: MESSAGES.upstream }
 }

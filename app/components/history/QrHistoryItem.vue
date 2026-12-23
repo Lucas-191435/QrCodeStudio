@@ -13,6 +13,10 @@ const props = defineProps<{
 }>()
 defineEmits<{ select: [item: HistoryItem], edit: [item: HistoryItem], remove: [item: HistoryItem] }>()
 
+/** A miniatura não carregou. Outra Configuração é outra imagem: tenta de novo. */
+const thumbnailFailed = ref(false)
+watch(() => buildThumbnailUrl(props.item.config), () => (thumbnailFailed.value = false))
+
 const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value === props.item.config.format)?.label ?? '')
 </script>
 
@@ -33,7 +37,17 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
       :aria-current="current"
       @click="$emit('select', item)"
     >
+      <!-- Miniatura que falhou (ex.: limite de requisições): um marcador no lugar da imagem quebrada.
+           Só volta a ser pedida no próximo F5. -->
+      <span
+        v-if="thumbnailFailed"
+        class="grid size-15 shrink-0 place-items-center rounded-[10px] border border-dashed border-line-strong bg-surface-2 text-ink-3"
+        title="Miniatura indisponível agora"
+      >
+        <AppIcon name="alert" />
+      </span>
       <img
+        v-else
         :src="buildThumbnailUrl(item.config)"
         alt=""
         width="60"
@@ -41,6 +55,7 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
         loading="lazy"
         decoding="async"
         class="size-15 shrink-0 rounded-[10px] border border-line bg-white object-contain"
+        @error="thumbnailFailed = true"
       >
       <span class="flex min-w-0 flex-1 flex-col gap-0.75">
         <b class="truncate text-sm font-semibold text-ink"><span class="sr-only">Carregar: </span>{{ item.config.data }}</b>

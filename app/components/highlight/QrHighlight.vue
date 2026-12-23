@@ -14,7 +14,8 @@ const ERROR_VIEW: Record<QrErrorCode, { title: string, icon: IconName }> = {
   'network': { title: 'Sem conexão', icon: 'wifi-off' },
   'timeout': { title: 'Demorou demais', icon: 'clock' },
   'upstream': { title: 'O serviço falhou', icon: 'cloud' },
-  'invalid-config': { title: 'Confira os campos', icon: 'alert' }
+  'invalid-config': { title: 'Confira os campos', icon: 'alert' },
+  'rate-limited': { title: 'Muitas tentativas', icon: 'clock' }
 }
 
 const errorView = computed(() => (props.error ? ERROR_VIEW[props.error.code] : null))

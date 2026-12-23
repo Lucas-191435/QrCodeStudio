@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { contrastRatio, LOW_CONTRAST_RATIO } from '../../shared/utils/color'
-import { isQrError } from '../../shared/utils/qr-error'
+import { isQrError, rateLimitedError } from '../../shared/utils/qr-error'
 
 describe('contrastRatio', () => {
   test('preto e branco dão 21:1, cores iguais dão 1:1', () => {
@@ -21,11 +21,20 @@ describe('contrastRatio', () => {
   })
 })
 
+describe('rateLimitedError', () => {
+  test('diz quanto esperar, no singular e no plural', () => {
+    expect(rateLimitedError(1)).toEqual({ code: 'rate-limited', message: 'Muitas tentativas em pouco tempo. Espere 1 segundo e tente de novo.', retryAfterSeconds: 1 })
+    expect(rateLimitedError(30).message).toContain('Espere 30 segundos')
+    expect(rateLimitedError()).toEqual({ code: 'rate-limited', message: 'Muitas tentativas em pouco tempo. Espere um pouco e tente de novo.' })
+  })
+})
+
 describe('isQrError', () => {
   test('aceita só objetos com código conhecido e mensagem', () => {
     expect(isQrError({ code: 'timeout', message: 'x' })).toBe(true)
     expect(isQrError({ code: 'invalid-config', message: 'x', field: 'size' })).toBe(true)
-    for (const value of [null, undefined, 'erro', {}, { code: 'outro', message: 'x' }, { code: 'network' }]) {
+    expect(isQrError({ code: 'rate-limited', message: 'x', retryAfterSeconds: 12 })).toBe(true)
+    for (const value of [null, undefined, 'erro', {}, { code: 'outro', message: 'x' }, { code: 'network' }, { code: 'rate-limited', message: 'x', retryAfterSeconds: '12' }]) {
       expect(isQrError(value)).toBe(false)
     }
   })

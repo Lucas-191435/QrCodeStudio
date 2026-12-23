@@ -31,8 +31,18 @@ Nenhuma variável é obrigatória: a imagem já vem com os valores abaixo.
 | `PORT` | `3000` | Porta do servidor dentro do container. |
 | `HOST` | `0.0.0.0` | Interface em que o servidor escuta. |
 | `NUXT_GOQR_BASE_URL` | `https://api.qrserver.com/v1/create-qr-code/` | Endereço da API do goQR.me. Útil para apontar para outro servidor ou simular falhas. |
+| `NUXT_RATE_LIMIT_ENABLED` | `true` | Liga o limite de requisições do `/api/qr` (ver "Segurança"). |
+| `NUXT_RATE_LIMIT_CAPACITY` | `60` | Quantas requisições podem chegar de uma vez. |
+| `NUXT_RATE_LIMIT_REFILL_PER_MINUTE` | `60` | Quantas requisições voltam a ficar disponíveis por minuto. |
+| `NUXT_RATE_LIMIT_TRUST_PROXY` | `false` | Identifica o cliente pelo `X-Forwarded-For`. Ligue só atrás de um proxy reverso confiável. |
 
 Exemplo, subindo na porta 8080 da sua máquina: `docker run -p 8080:3000 qr-code-studio`.
+
+Em produção, o container também roda com o sistema de arquivos só de leitura e sem privilégios extras, porque o servidor não escreve em disco:
+
+```bash
+docker run --read-only --cap-drop ALL --security-opt no-new-privileges -p 3000:3000 qr-code-studio
+```
 
 ### Desenvolvimento (opcional)
 
@@ -81,6 +91,8 @@ app/                     interface (Vue), roda no navegador e no SSR
 server/                  Nitro (servidor do Nuxt)
 ├── api/qr.get.ts        GET /api/qr: proxy para o goQR.me
 ├── utils/goqr.ts        chamada ao goQR, timeout e classificação de erros
+├── utils/rate-limit.ts  limite de requisições (token bucket), sem dependência do Nitro
+├── utils/qr-rate-limit.ts liga o limite ao /api/qr: configuração e chave do cliente
 └── plugins/shutdown.ts  encerra o servidor ao receber SIGTERM/SIGINT
 shared/                  código usado pelos dois lados, sem dependência do Nuxt
 ├── types/               QrConfig, QrError, HistoryItem, HistoryRepository
@@ -100,7 +112,7 @@ tests/                   testes com bun test (shared/, app/ e server/)
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 110 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
+- **Testes:** 121 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
 
 ## Integração com o goQR.me
 
@@ -118,11 +130,29 @@ GET /api/qr?data=<conteúdo>&size=300&color=%23000000&bgColor=%23ffffff&format=p
    - tamanho, formato ou cor inválidos são trocados pelo padrão, sem aviso.
 
    Por isso o limite do conteúdo é contado em bytes (acentos e emojis ocupam mais), e a validação acontece do nosso lado.
-4. **Resposta.** Em caso de sucesso, devolve a imagem com cache de 7 dias (a mesma configuração sempre gera a mesma imagem) e uma política de segurança restrita, já que o SVG é servido pelo nosso domínio. Em caso de falha, devolve JSON com um código e uma mensagem pronta para o usuário: `upstream` (`502`), quando o goQR falhou ou respondeu algo que não é a imagem pedida, ou `timeout` (`504`). Nenhum stack trace chega ao navegador.
+4. **Resposta.** Em caso de sucesso, devolve a imagem com cache de 7 dias (a mesma configuração sempre gera a mesma imagem) e uma política de segurança restrita, já que o SVG é servido pelo nosso domínio. Em caso de falha, devolve JSON com um código e uma mensagem pronta para o usuário: `upstream` (`502`), quando o goQR falhou ou respondeu algo que não é a imagem pedida, `timeout` (`504`) ou `rate-limited` (`429`, com `Retry-After`). Nenhum stack trace chega ao navegador.
 
 No navegador, `app/utils/qr-client.ts` transforma qualquer falha numa mensagem amigável: sem conexão, demorou demais, serviço falhou ou campo inválido. O navegador espera até 15 s, mais que o servidor, para o `504` dele chegar primeiro. A imagem recebida vira um blob local, e o download usa esse blob, sem nova requisição e sem depender de CORS.
 
 **Por que um proxy:** a validação e o tratamento de erro ficam num lugar só, o comportamento estranho do goQR fica escondido do navegador, a imagem é servida com cache, o endereço da API é configurável (`NUXT_GOQR_BASE_URL`) e o download não depende das regras de CORS de terceiros.
+
+## Segurança
+
+A app não tem login, banco nem dados pessoais. O que ela protege é o proxy, que gasta recurso de verdade, e a página, contra injeção de scripts.
+
+- **Validação no servidor.** O `/api/qr` valida tudo com as mesmas regras do formulário antes de chamar o goQR. O endereço do goQR é fixo, configurado no servidor: o usuário só manda os parâmetros e nunca escolhe para onde o servidor faz a requisição (sem SSRF).
+- **Resposta conferida.** O servidor confere o tipo e os primeiros bytes da imagem do goQR, e a chamada tem tempo máximo. O SVG é servido com `Content-Security-Policy: default-src 'none'` e `nosniff`: aberto direto no navegador, ele não executa nada.
+- **Limite de requisições no `/api/qr`.** Token bucket: 60 requisições de uma vez, que voltam a 1 por segundo. Requisições inválidas também contam, e a conta é feita antes de chamar o goQR. Acima do limite, a resposta é `429` com `Retry-After`, e a tela mostra "Muitas tentativas" com o tempo de espera. O uso normal fica bem abaixo disso: mesmo com o histórico cheio e uma geração a cada 2 segundos, são cerca de 40 requisições no primeiro minuto, e as miniaturas e o "reexibir" vêm do cache do navegador.
+  - **Hoje o limite é do servidor inteiro, não por pessoa.** O preset `bun` do Nitro repassa a requisição sem o endereço de quem conectou, então todos os clientes dividem o mesmo limite. Isso ainda protege o goQR. Atrás de um proxy reverso, `NUXT_RATE_LIMIT_TRUST_PROXY=true` separa os clientes pelo `X-Forwarded-For`. Sem proxy, o caminho seria o preset `node-server` rodando no Bun, que expõe o IP do socket.
+  - As contagens ficam em memória, com limpeza sem timer e um teto de clientes. Com várias instâncias, cada uma conta separado; a interface do armazenamento permite trocar por Redis (`useStorage` do Nitro).
+- **Cabeçalhos de segurança**, com o módulo [`nuxt-security`](https://nuxt-security.vercel.app/):
+  - **CSP com nonce**, em produção: scripts só com o nonce de cada requisição (`'strict-dynamic'`), estilos e fontes só da própria app e do Google Fonts, imagens só da própria app e `blob:`, nada de `object`, `base` ou iframe. Com um nonce, o script inline que o Nuxt gera passa sem `'unsafe-inline'` em `script-src`. No `bun run dev` a CSP fica desligada, porque o HMR do Vite a violaria.
+  - `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (câmera, microfone e localização desligados), `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` e `nosniff`.
+  - **Desligados de propósito:** o HSTS e o `upgrade-insecure-requests`, porque a app roda em HTTP; o segundo quebraria a página aberta pelo IP na rede local, trocando os assets para `https://`. O `Cross-Origin-Embedder-Policy` e o `X-DNS-Prefetch-Control` ficam desligados para não atrapalhar as fontes do Google. O CORS também, porque a app só chama a si mesma. O validador de XSS do módulo também, porque um QR com `<b>` no texto é válido: o Vue escapa tudo o que exibe, e não há `v-html` no código.
+- **Container sem root**, com o usuário `bun`, e pronto para rodar com o sistema de arquivos só de leitura (ver "Porta e variáveis de ambiente").
+- **Histórico validado na leitura.** Dados corrompidos ou manipulados no `localStorage` são descartados sem quebrar a página.
+
+**Quando estiver atrás de HTTPS:** ligar o HSTS e o `upgrade-insecure-requests`. **Depois:** `bun audit` no CI e, se o limite por pessoa for necessário sem proxy reverso, trocar para o preset `node-server`.
 
 ## O que ficou de fora e como eu faria
 

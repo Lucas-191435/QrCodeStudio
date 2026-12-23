@@ -9,7 +9,8 @@ export default defineNuxtConfig({
 
   modules: [
     '@pinia/nuxt',
-    '@nuxt/eslint'
+    '@nuxt/eslint',
+    'nuxt-security'
   ],
 
   typescript: {
@@ -21,7 +22,16 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     // Sobrescrevível por NUXT_GOQR_BASE_URL. Só no servidor (não vai para o navegador).
-    goqrBaseUrl: GOQR_BASE_URL
+    goqrBaseUrl: GOQR_BASE_URL,
+    // Limite de requisições do /api/qr, por IP (token bucket). Cada campo é sobrescrevível:
+    // NUXT_RATE_LIMIT_ENABLED, NUXT_RATE_LIMIT_CAPACITY, NUXT_RATE_LIMIT_REFILL_PER_MINUTE e
+    // NUXT_RATE_LIMIT_TRUST_PROXY (ler o X-Forwarded-For; só atrás de um proxy reverso confiável).
+    rateLimit: {
+      enabled: true,
+      capacity: 60,
+      refillPerMinute: 60,
+      trustProxy: false
+    }
   },
 
   // Componentes agrupados em pastas (ui/, form/, highlight/, history/), mas usados pelo nome do arquivo:
@@ -29,6 +39,54 @@ export default defineNuxtConfig({
   components: [{ path: '~/components', pathPrefix: false }],
 
   css: ['~/assets/css/main.css'],
+
+  // Cabeçalhos de segurança (nuxt-security). Os middlewares que não servem aqui ficam desligados:
+  // o limite de requisições é o nosso (server/utils/rate-limit.ts), e o validador de XSS rejeitaria
+  // QR Codes com "<" no conteúdo, que é válido (o Vue já escapa tudo o que exibe).
+  security: {
+    rateLimiter: false,
+    xssValidator: false,
+    // A app só chama a si mesma: sem CORS. O padrão do módulo manda Access-Control-Allow-Origin: *,
+    // que deixaria qualquer site usar o /api/qr pelo navegador dos visitantes dele.
+    corsHandler: false,
+    headers: {
+      // A CSP vale só em produção (bloco $production abaixo): no dev, o HMR do Vite a violaria.
+      contentSecurityPolicy: false,
+      // Sem isolamento entre origens: a app não precisa, e ele pode bloquear as fontes do Google.
+      crossOriginEmbedderPolicy: false,
+      // A app roda em HTTP (avaliação e rede local). HSTS só faz sentido atrás de HTTPS.
+      strictTransportSecurity: false,
+      // O "off" anularia o preconnect das fontes do Google.
+      xDNSPrefetchControl: false,
+      xFrameOptions: 'DENY'
+    }
+  },
+
+  $production: {
+    security: {
+      headers: {
+        // Montada a partir do que a página carrega. Scripts só com o nonce de cada requisição
+        // (o script inline do Nuxt muda com o runtimeConfig, então hash não serve).
+        contentSecurityPolicy: {
+          'default-src': ["'self'"],
+          'script-src': ["'self'", "'strict-dynamic'", "'nonce-{{nonce}}'"],
+          // 'unsafe-inline': atributos style das cores, renderizados no SSR.
+          'style-src': ["'self'", 'https://fonts.googleapis.com', "'unsafe-inline'"],
+          'font-src': ["'self'", 'https://fonts.gstatic.com'],
+          // blob: o QR do Destaque e o download são object URLs.
+          'img-src': ["'self'", 'blob:'],
+          'connect-src': ["'self'"],
+          'object-src': ["'none'"],
+          'base-uri': ["'none'"],
+          'form-action': ["'self'"],
+          'frame-ancestors': ["'none'"],
+          'script-src-attr': ["'none'"],
+          // Em HTTP, fora do localhost (ex.: pelo IP na rede local), trocaria os assets para https.
+          'upgrade-insecure-requests': false
+        }
+      }
+    }
+  },
 
   vite: {
     plugins: [tailwindcss()]

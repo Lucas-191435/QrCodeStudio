@@ -28,7 +28,7 @@ export type QrConfigValidation =
   | { ok: true, config: QrConfig }
   | { ok: false, errors: QrFieldErrors }
 
-export type QrErrorCode = 'invalid-config' | 'network' | 'upstream' | 'timeout'
+export type QrErrorCode = 'invalid-config' | 'network' | 'upstream' | 'timeout' | 'rate-limited'
 
 /** Falha de uma Geração, com mensagem pronta para exibir ao usuário. */
 export interface QrError {
@@ -36,4 +36,6 @@ export interface QrError {
   message: string
   /** Campo responsável, quando o erro é de um campo da Configuração. */
   field?: QrConfigField
+  /** No 'rate-limited': segundos até poder tentar de novo. */
+  retryAfterSeconds?: number
 }

@@ -45,6 +45,20 @@ describe('fetchQrBlob', () => {
     expect((await failureOf(fetchQrBlob(config, { fetch: html }))).qrError.code).toBe('upstream')
   })
 
+  test('429: usa o QrError do proxy e, sem corpo, o Retry-After', async () => {
+    const fromProxy = await failureOf(fetchQrBlob(config, {
+      fetch: json(429, { data: { code: 'rate-limited', message: 'Espere 12 segundos.', retryAfterSeconds: 12 } })
+    }))
+    expect(fromProxy.qrError).toEqual({ code: 'rate-limited', message: 'Espere 12 segundos.', retryAfterSeconds: 12 })
+
+    const bare = async () => new Response('Too Many Requests', { status: 429, headers: { 'retry-after': '30' } })
+    const fromHeader = await failureOf(fetchQrBlob(config, { fetch: bare }))
+    expect(fromHeader.qrError).toEqual({ code: 'rate-limited', message: 'Muitas tentativas em pouco tempo. Espere 30 segundos e tente de novo.', retryAfterSeconds: 30 })
+
+    const noHeader = async () => new Response('', { status: 429 })
+    expect((await failureOf(fetchQrBlob(config, { fetch: noHeader }))).qrError.message).toContain('Espere um pouco')
+  })
+
   test('falha de rede vira network', async () => {
     const error = await failureOf(fetchQrBlob(config, {
       fetch: async () => {

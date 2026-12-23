@@ -23,6 +23,9 @@ function open(next: ConfirmOptions): Promise<boolean> {
 }
 
 function onClose(): void {
+  // O evento "close" chega numa tarefa à parte. Se o diálogo já foi reaberto antes dele chegar,
+  // é o fechamento anterior: não pode responder pela abertura nova.
+  if (dialog.value?.open) return
   const resolve = resolveOpen
   resolveOpen = null
   resolve?.(dialog.value?.returnValue === 'confirm')
