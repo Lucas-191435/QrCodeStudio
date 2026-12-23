@@ -88,6 +88,70 @@
       viewBox="0 0 24 24"
     ><path d="M6 6l12 12M18 6L6 18" /></symbol>
     <symbol
+      id="icon-text"
+      viewBox="0 0 24 24"
+    ><path d="M5 7V5h14v2M12 5v14M9 19h6" /></symbol>
+    <symbol
+      id="icon-link"
+      viewBox="0 0 24 24"
+    ><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" /></symbol>
+    <symbol
+      id="icon-wifi"
+      viewBox="0 0 24 24"
+    ><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.7 16a5 5 0 0 1 6.6 0M12 19.5h.01" /></symbol>
+    <symbol
+      id="icon-eye"
+      viewBox="0 0 24 24"
+    ><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle
+      cx="12"
+      cy="12"
+      r="3"
+    /></symbol>
+    <symbol
+      id="icon-eye-off"
+      viewBox="0 0 24 24"
+    ><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM4 4l16 16" /></symbol>
+    <symbol
+      id="icon-shield"
+      viewBox="0 0 24 24"
+    ><path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.5-1.5-7.5-5-7.5-9.5V6z" /></symbol>
+    <symbol
+      id="icon-pix"
+      viewBox="0 0 24 24"
+    ><rect
+      x="2.5"
+      y="6"
+      width="19"
+      height="12"
+      rx="2.5"
+    /><circle
+      cx="12"
+      cy="12"
+      r="2.7"
+    /><path d="M6 12h.01M18 12h.01" /></symbol>
+    <symbol
+      id="icon-user"
+      viewBox="0 0 24 24"
+    ><circle
+      cx="12"
+      cy="8"
+      r="4"
+    /><path d="M4 20.5a8 8 0 0 1 16 0" /></symbol>
+    <symbol
+      id="icon-app"
+      viewBox="0 0 24 24"
+    ><rect
+      x="6.5"
+      y="2.5"
+      width="11"
+      height="19"
+      rx="2.5"
+    /><path d="M12 7.5v6M9.5 11.5l2.5 2.5 2.5-2.5M10.5 18h3" /></symbol>
+    <symbol
+      id="icon-chat"
+      viewBox="0 0 24 24"
+    ><path d="M3.5 20.5l1.4-4.6a8.5 8.5 0 1 1 3.3 3.2zM8.5 10.5h7M8.5 14h4.5" /></symbol>
+    <symbol
       id="icon-spark"
       viewBox="0 0 24 24"
     ><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 1.9 1.8.7-1.8.7L19 21l-.7-1.7-1.8-.7 1.8-.7z" /></symbol>

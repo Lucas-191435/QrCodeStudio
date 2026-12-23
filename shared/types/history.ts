@@ -1,9 +1,12 @@
+import type { Content } from './content'
 import type { QrConfig } from './qr'
 
-/** Item do histórico: uma Configuração gerada com sucesso e o momento da Geração. */
+/** Item do histórico: uma Configuração salva, o que a pessoa preencheu e o momento em que foi salva. */
 export interface HistoryItem {
   id: string
   config: QrConfig
+  /** Tipo e campos que montam o `config.data`, para a Edição reabrir o formulário como estava. */
+  content: Content
   /** ISO 8601. */
   createdAt: string
 }

@@ -1,5 +1,7 @@
+import type { Content } from '../types/content'
 import type { HistoryItem } from '../types/history'
 import type { QrConfig } from '../types/qr'
+import { readContent } from './content'
 import { validateQrConfig } from './qr-options'
 
 /** Quantos Itens do histórico ficam guardados. Os mais antigos saem primeiro. */
@@ -55,23 +57,35 @@ export function createHistoryId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function createHistoryItem(config: QrConfig, now: Date = new Date(), id: string = createHistoryId()): HistoryItem {
-  return { id, config, createdAt: now.toISOString() }
+export function createHistoryItem(
+  config: QrConfig,
+  content: Content,
+  now: Date = new Date(),
+  id: string = createHistoryId()
+): HistoryItem {
+  return { id, config, content, createdAt: now.toISOString() }
 }
 
-/** Valida um item lido de fora (localStorage, API). Devolve null se não for um Item do histórico válido. */
+/**
+ * Valida um item lido de fora (localStorage, API). Devolve null se não for um Item do histórico válido.
+ * O `content` nunca invalida o item: sem ele (itens antigos) ou com ele estragado, o item vira Texto.
+ */
 export function parseHistoryItem(value: unknown): HistoryItem | null {
   if (typeof value !== 'object' || value === null) return null
-  const { id, config, createdAt } = value as Record<string, unknown>
+  const { id, config, content, createdAt } = value as Record<string, unknown>
   if (typeof id !== 'string' || id === '') return null
   if (typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))) return null
   if (typeof config !== 'object' || config === null) return null
 
   const validation = validateQrConfig(config as Record<string, unknown>)
-  return validation.ok ? { id, config: validation.config, createdAt } : null
+  if (!validation.ok) return null
+  return { id, config: validation.config, content: readContent(content, validation.config.data), createdAt }
 }
 
-/** Versão do formato salvo. Mudou o formato, sobe a versão; versão desconhecida é ignorada. */
+/**
+ * Versão do formato salvo; versão desconhecida é ignorada, e o histórico se perde. Por isso um campo
+ * novo que pode faltar (como o `content`) não sobe a versão.
+ */
 export const HISTORY_STORAGE_VERSION = 1
 
 export interface StoredHistory {

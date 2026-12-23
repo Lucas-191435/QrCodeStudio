@@ -1,13 +1,14 @@
 <script setup lang="ts">
+import type { Content } from '#shared/types/content'
 import type { HistoryItem } from '#shared/types/history'
 import type { QrConfig } from '#shared/types/qr'
+import { summaryText } from '#shared/utils/content'
 import { findSameConfig } from '#shared/utils/history'
-import { validateQrConfig } from '#shared/utils/qr-options'
 import type { QrGenerationOutcome } from '~/composables/useQrGenerator'
 import type { ConfirmDialogApi } from '~/utils/confirm'
 import { currentDraft, EDIT_CONFLICT_MESSAGE, saveBlock as getSaveBlock, showSave as getShowSave } from '~/utils/draft'
 
-const form = ref<QrFormState>(toQrFormState())
+const form = ref<QrFormState>(emptyQrFormState())
 const generator = useQrGenerator()
 const history = useHistoryStore()
 const { download } = useQrDownload()
@@ -32,10 +33,10 @@ const editing = ref<HistoryItem | null>(null)
 const conflict = ref<string | null>(null)
 watch(form, () => (conflict.value = null), { deep: true })
 
-/** Configuração válida do formulário, ou null se algum campo está inválido. */
-const formConfig = computed(() => {
-  const validation = validateQrConfig(form.value)
-  return validation.ok ? validation.config : null
+/** Configuração e conteúdo do formulário, ou null se algum campo está inválido. */
+const validForm = computed(() => {
+  const validation = validateQrForm(form.value)
+  return validation.ok ? validation : null
 })
 
 /** O Rascunho: gerado e ainda não salvo (na criação ou na Edição), ou null. */
@@ -49,7 +50,7 @@ const draft = computed(() => currentDraft({
 /** Por que o "Salvar" está bloqueado, ou null se pode salvar. Vale na criação e na Edição. */
 const saveBlock = computed(() => getSaveBlock({
   editing: editing.value,
-  form: formConfig.value,
+  form: validForm.value?.config ?? null,
   shown: currentConfig.value,
   items: history.items
 }))
@@ -69,6 +70,7 @@ watch(() => history.items, (items) => {
 
 const highlight = useTemplateRef<{ $el: HTMLElement }>('highlight')
 const formCard = useTemplateRef<HTMLElement>('formCard')
+const qrForm = useTemplateRef<{ focusContent: () => void }>('qrForm')
 
 const reduceMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -119,16 +121,17 @@ async function leaveDraft(): Promise<boolean> {
 /** Diálogo de descartar o Rascunho, com o texto do modo atual. */
 async function confirmDiscard(): Promise<boolean> {
   const item = editing.value
+  const shown = generator.image.value
   const confirmed = await confirm.value?.open(item
     ? {
         title: 'Descartar as alterações?',
-        message: `O QR Code gerado não foi salvo. "${truncateText(item.config.data)}" continua como estava no histórico.`,
+        message: `O QR Code gerado não foi salvo. "${truncateText(summaryText(item.content))}" continua como estava no histórico.`,
         confirmLabel: 'Descartar',
         confirmIcon: 'close'
       }
     : {
         title: 'Descartar o QR Code não salvo?',
-        message: `"${truncateText(draft.value?.data ?? '')}" ainda não foi salvo no histórico.`,
+        message: `"${truncateText(shown ? summaryText(shown.content) : '')}" ainda não foi salvo no histórico.`,
         confirmLabel: 'Descartar',
         confirmIcon: 'close'
       })
@@ -143,14 +146,14 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
 }
 
 /** "Gerar": mostra no Destaque sem gravar. Quem grava é o "Salvar". */
-async function onSubmit(config: QrConfig): Promise<void> {
+async function onSubmit(config: QrConfig, content: Content): Promise<void> {
   const item = editing.value
   // Edição que ficaria igual a outro item: bloqueia antes de chamar a API.
   if (item && findSameConfig(history.items, config, item.id)) {
     conflict.value = EDIT_CONFLICT_MESSAGE
     return
   }
-  const pending = generator.generate(config)
+  const pending = generator.generate(config, content)
   revealHighlight()
   afterGenerate(await pending)
 }
@@ -161,15 +164,15 @@ async function onSubmit(config: QrConfig): Promise<void> {
  */
 async function onSave(): Promise<void> {
   const item = editing.value
-  const config = formConfig.value
-  if (!config || saveBlock.value) return
+  if (!validForm.value || saveBlock.value) return
+  const { config, content } = validForm.value
   if (!item) {
-    await history.add(config)
+    await history.add(config, content)
     if (history.saveError) toast.error('O QR Code está na lista desta aba, mas não foi possível salvá-lo neste navegador.')
     else toast.success('QR Code salvo no histórico.')
     return
   }
-  await history.replace(item.id, config)
+  await history.replace(item.id, config, content)
   endEdit()
   if (history.saveError) toast.error('As alterações valem nesta aba, mas não foi possível salvá-las neste navegador.')
   else toast.success('Alterações salvas no histórico.')
@@ -178,8 +181,8 @@ async function onSave(): Promise<void> {
 /** Clique no histórico: preenche o formulário e reexibe no Destaque, sem gravar de novo. */
 async function onSelect(item: HistoryItem): Promise<void> {
   if (!(await leaveDraft())) return
-  form.value = toQrFormState(item.config)
-  const pending = generator.show(item.config)
+  form.value = toQrFormState(item, form.value)
+  const pending = generator.show(item.config, item.content)
   revealHighlight()
   notify(await pending)
 }
@@ -189,11 +192,12 @@ async function onEdit(item: HistoryItem): Promise<void> {
   if (editing.value?.id !== item.id) {
     if (!(await leaveDraft())) return
     editing.value = item
-    form.value = toQrFormState(item.config)
-    void generator.show(item.config)
+    form.value = toQrFormState(item, form.value)
+    void generator.show(item.config, item.content)
   }
   formCard.value?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' })
-  document.getElementById('qr-data')?.focus({ preventScroll: true })
+  await nextTick()
+  qrForm.value?.focusContent()
 }
 
 /**
@@ -209,8 +213,8 @@ async function onCancelEdit(): Promise<void> {
   }
   if (!(await confirmDiscard())) return
   endEdit()
-  form.value = toQrFormState(item.config)
-  await generator.show(item.config)
+  form.value = toQrFormState(item, form.value)
+  await generator.show(item.config, item.content)
 }
 
 async function onRetry(): Promise<void> {
@@ -245,10 +249,10 @@ async function onClear(): Promise<void> {
         QR Code Studio
       </p>
       <h1 class="text-3xl font-bold tracking-[-0.02em] text-balance text-navy max-sm:text-2xl">
-        Seu link ou texto, <em class="text-brand-ink not-italic">pronto para escanear</em>.
+        Seu link, Wi-Fi ou Pix, <em class="text-brand-ink not-italic">pronto para escanear</em>.
       </h1>
       <p class="mt-1.5 max-w-[62ch] text-ink-2">
-        Escolha o conteúdo, o tamanho, as cores e o formato. A imagem é gerada na hora pela API pública do goQR.me e fica guardada no seu histórico.
+        Escolha o conteúdo, o tamanho, as cores e o formato. A imagem é gerada na hora pela API pública do goQR.me e você pode salvá-la no histórico.
       </p>
     </div>
 
@@ -271,6 +275,7 @@ async function onClear(): Promise<void> {
           </h2>
         </div>
         <QrForm
+          ref="qrForm"
           v-model="form"
           :loading="generator.generating.value"
           :editing="editing"
@@ -283,9 +288,10 @@ async function onClear(): Promise<void> {
         />
       </section>
 
+      <!-- Fixo na rolagem quando o formulário é mais alto que a tela. Em janelas baixas, o "Baixar" ficaria cortado. -->
       <QrHighlight
         ref="highlight"
-        class="scroll-mt-20"
+        class="scroll-mt-20 lg:[@media(min-height:720px)]:sticky lg:[@media(min-height:720px)]:top-20"
         :status="generator.status.value"
         :image="generator.image.value"
         :error="generator.error.value"

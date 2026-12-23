@@ -11,6 +11,7 @@ import { serializeHistory } from '../../shared/utils/history'
 const item = (data: string): HistoryItem => ({
   id: `id-${data}`,
   config: { data, size: 300, color: '#000000', bgColor: '#ffffff', format: 'png' },
+  content: { type: 'text', fields: { text: data } },
   createdAt: '2026-12-22T10:00:00.000Z'
 })
 

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import type { Content } from '../../shared/types/content'
 import type { HistoryItem, HistoryRepository } from '../../shared/types/history'
 import type { QrConfig } from '../../shared/types/qr'
 import { addToHistory, createHistoryItem, replaceInHistory } from '../../shared/utils/history'
@@ -48,15 +49,15 @@ export const useHistoryStore = defineStore('history', () => {
     }
   }
 
-  /** Registra uma Geração. A mesma Configuração sobe para o topo, sem duplicar. */
-  function add(config: QrConfig): Promise<void> {
-    const item = createHistoryItem(config)
+  /** Salva um QR Code. A mesma Configuração sobe para o topo, sem duplicar. */
+  function add(config: QrConfig, content: Content): Promise<void> {
+    const item = createHistoryItem(config, content)
     return persist(repo => repo.add(item), () => addToHistory(items.value, item))
   }
 
-  /** Edição: troca a Configuração do item `id` e o põe no topo, mantendo o id. */
-  function replace(id: string, config: QrConfig): Promise<void> {
-    const item = createHistoryItem(config, new Date(), id)
+  /** Edição: troca a Configuração e o conteúdo do item `id` e o põe no topo, mantendo o id. */
+  function replace(id: string, config: QrConfig, content: Content): Promise<void> {
+    const item = createHistoryItem(config, content, new Date(), id)
     return persist(repo => repo.replace(item), () => replaceInHistory(items.value, item))
   }
 

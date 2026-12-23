@@ -1,8 +1,10 @@
-import type { QrConfig, QrFormat } from '../../shared/types/qr'
+import type { Content } from '../../shared/types/content'
+import type { QrFormat } from '../../shared/types/qr'
+import { summaryText } from '../../shared/utils/content'
 
 const EXTENSIONS: Record<QrFormat, string> = { png: 'png', jpeg: 'jpg', svg: 'svg' }
 
-/** Parte legível do nome do arquivo, tirada do Conteúdo: sem acentos, protocolo nem símbolos. */
+/** Parte legível do nome do arquivo, tirada do Resumo: sem acentos, protocolo nem símbolos. */
 function slugify(text: string): string {
   return text
     .normalize('NFD')
@@ -15,8 +17,8 @@ function slugify(text: string): string {
     .replace(/-+$/, '')
 }
 
-/** Nome do arquivo baixado, ex.: `qr-supranet-com-br.png`. */
-export function qrFileName(config: Pick<QrConfig, 'data' | 'format'>): string {
-  const slug = slugify(config.data)
-  return `${slug ? `qr-${slug}` : 'qr-code'}.${EXTENSIONS[config.format]}`
+/** Nome do arquivo baixado, ex.: `qr-supranet-com-br.png`. Sai do Resumo, então nunca leva a senha do Wi-Fi. */
+export function qrFileName(content: Content, format: QrFormat): string {
+  const slug = slugify(summaryText(content))
+  return `${slug ? `qr-${slug}` : 'qr-code'}.${EXTENSIONS[format]}`
 }

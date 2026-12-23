@@ -6,7 +6,7 @@ import type { GeneratedQr } from './useQrGenerator'
  */
 export function useQrDownload() {
   function download(qr: GeneratedQr): string {
-    const fileName = qrFileName(qr.config)
+    const fileName = qrFileName(qr.content, qr.config.format)
     const link = document.createElement('a')
     link.href = qr.url
     link.download = fileName

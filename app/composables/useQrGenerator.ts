@@ -1,3 +1,4 @@
+import type { Content } from '#shared/types/content'
 import type { QrConfig, QrError } from '#shared/types/qr'
 import type { DisplayKind } from '~/utils/draft'
 
@@ -6,9 +7,11 @@ export type QrGenerationStatus = 'idle' | 'loading' | 'success' | 'error'
 /** Como terminou uma chamada, e de onde ela vinha. null quando uma chamada mais nova a substituiu. */
 export type QrGenerationOutcome = { ok: boolean, kind: DisplayKind } | null
 
-/** QR Code obtido: a Configuração e a URL local (object URL) da imagem. */
+/** QR Code obtido: a Configuração, de onde veio o Conteúdo e a URL local (object URL) da imagem. */
 export interface GeneratedQr {
   config: QrConfig
+  /** Só para mostrar o Resumo: a imagem depende apenas da Configuração. */
+  content: Content
   url: string
 }
 
@@ -25,7 +28,7 @@ export function useQrGenerator() {
   const error = shallowRef<QrError | null>(null)
 
   /** Última chamada, para o "Tentar de novo" repetir a mesma coisa. */
-  let last: { config: QrConfig, kind: DisplayKind } | null = null
+  let last: { config: QrConfig, content: Content, kind: DisplayKind } | null = null
   let requestId = 0
   /** De onde vem a chamada em andamento; null sem chamada em andamento. */
   const activeKind = ref<DisplayKind | null>(null)
@@ -40,9 +43,9 @@ export function useQrGenerator() {
   }
 
   /** Busca e exibe a Configuração. */
-  async function load(config: QrConfig, kind: DisplayKind): Promise<QrGenerationOutcome> {
+  async function load(config: QrConfig, content: Content, kind: DisplayKind): Promise<QrGenerationOutcome> {
     const current = ++requestId
-    last = { config, kind }
+    last = { config, content, kind }
     activeKind.value = kind
     shownKind.value = null
     status.value = 'loading'
@@ -51,7 +54,7 @@ export function useQrGenerator() {
     try {
       const blob = await fetchQrBlob(config)
       if (current !== requestId) return null
-      setImage({ config, url: URL.createObjectURL(blob) })
+      setImage({ config, content, url: URL.createObjectURL(blob) })
       status.value = 'success'
       shownKind.value = kind
       activeKind.value = null
@@ -67,9 +70,9 @@ export function useQrGenerator() {
     }
   }
 
-  const generate = (config: QrConfig): Promise<QrGenerationOutcome> => load(config, 'generate')
-  const show = (config: QrConfig): Promise<QrGenerationOutcome> => load(config, 'show')
-  const retry = (): Promise<QrGenerationOutcome> => (last ? load(last.config, last.kind) : Promise.resolve(null))
+  const generate = (config: QrConfig, content: Content): Promise<QrGenerationOutcome> => load(config, content, 'generate')
+  const show = (config: QrConfig, content: Content): Promise<QrGenerationOutcome> => load(config, content, 'show')
+  const retry = (): Promise<QrGenerationOutcome> => (last ? load(last.config, last.content, last.kind) : Promise.resolve(null))
 
   onScopeDispose(() => setImage(null))
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CONTENT_CODECS, summaryText } from '#shared/utils/content'
 import type { QrError, QrErrorCode } from '#shared/types/qr'
 import type { GeneratedQr, QrGenerationStatus } from '~/composables/useQrGenerator'
 import type { IconName } from '~/utils/icon'
@@ -21,6 +22,8 @@ const ERROR_VIEW: Record<QrErrorCode, { title: string, icon: IconName }> = {
 const errorView = computed(() => (props.error ? ERROR_VIEW[props.error.code] : null))
 /** Repetir só adianta se o problema não for da Configuração. */
 const canRetry = computed(() => props.error !== null && props.error.code !== 'invalid-config')
+/** O Resumo, e não o Conteúdo: um Wi-Fi mostraria a senha. */
+const summary = computed(() => (props.image ? summaryText(props.image.content) : ''))
 const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value === props.image?.config.format)?.label ?? '')
 </script>
 
@@ -109,7 +112,7 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
       >
         <img
           :src="image.url"
-          :alt="`QR Code de: ${image.config.data}`"
+          :alt="`QR Code de: ${summary}`"
           class="block aspect-square h-auto w-[min(320px,62vw)]"
           :class="image.config.format === 'svg' ? '' : '[image-rendering:pixelated]'"
         >
@@ -139,9 +142,13 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
       class="flex flex-col gap-3.5 px-5 pt-4 pb-5 max-sm:px-4 max-sm:pt-3.5 max-sm:pb-4"
     >
       <p class="line-clamp-2 text-sm [overflow-wrap:anywhere] text-ink-2">
-        <strong class="text-ink">Conteúdo:</strong> {{ image.config.data }}
+        <strong class="text-ink">Conteúdo:</strong> {{ summary }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
+        <span class="pill"><AppIcon
+          :name="CONTENT_ICONS[image.content.type]"
+          class="size-3.75"
+        />{{ CONTENT_CODECS[image.content.type].label }}</span>
         <span class="pill pill-navy">{{ image.config.size }} × {{ image.config.size }} px</span>
         <span class="pill">{{ formatLabel }}</span>
         <span

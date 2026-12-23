@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import type { Content } from '#shared/types/content'
 import type { HistoryItem } from '#shared/types/history'
 import type { QrConfig, QrConfigField, QrFieldErrors } from '#shared/types/qr'
 import { contrastRatio, LOW_CONTRAST_RATIO } from '#shared/utils/color'
-import { QR_DATA_MAX_BYTES, utf8ByteLength, validateQrConfig } from '#shared/utils/qr-options'
-import type { QrFormState } from '~/utils/qr-form'
+import { summaryText } from '#shared/utils/content'
+import { QR_DATA_MAX_BYTES } from '#shared/utils/qr-options'
+import type { ContentErrors, QrFormState } from '~/utils/qr-form'
 
 const form = defineModel<QrFormState>({ required: true })
 const props = defineProps<{
@@ -17,7 +19,7 @@ const props = defineProps<{
   /** O "Salvar" aparece: na Edição, ou depois da primeira Geração com sucesso. */
   showSave: boolean
 }>()
-const emit = defineEmits<{ submit: [config: QrConfig], save: [], cancelEdit: [] }>()
+const emit = defineEmits<{ submit: [config: QrConfig, content: Content], save: [], cancelEdit: [] }>()
 
 /**
  * O "Salvar" bloqueado usa aria-disabled, e não disabled: continua focável pelo teclado,
@@ -28,18 +30,36 @@ function onSave(): void {
   emit('save')
 }
 
-/** Os erros só aparecem depois da primeira tentativa de gerar; daí em diante, ao vivo. */
+/**
+ * Depois da primeira tentativa de gerar, todos os erros aparecem, ao vivo. Antes dela, só os dos
+ * campos do Conteúdo de que a pessoa já saiu.
+ */
 const submitted = ref(false)
-const validation = computed(() => validateQrConfig(form.value))
+const { visited, onFocusout, reset: resetVisited } = useVisitedFields()
+// Trocar de tipo ou abrir um item (a página troca o objeto do formulário) recomeça sem erros.
+watch([form, () => form.value.contentType], () => {
+  submitted.value = false
+  resetVisited()
+})
+
+const validation = computed(() => validateQrForm(form.value))
 const errors = computed<QrFieldErrors>(() =>
   submitted.value && !validation.value.ok ? validation.value.errors : {}
 )
+const contentErrors = computed<ContentErrors>(() => {
+  if (validation.value.ok) return {}
+  const all = validation.value.contentErrors
+  return submitted.value ? all : visitedContentErrors(form.value, all, visited.value)
+})
 
-const dataBytes = computed(() => utf8ByteLength(form.value.data))
-/** Contador de bytes: amarelo acima de 90% do limite, vermelho acima do limite. */
-const bytesClass = computed(() =>
-  dataBytes.value > QR_DATA_MAX_BYTES ? 'text-err' : dataBytes.value > QR_DATA_MAX_BYTES * 0.9 ? 'text-warn' : ''
-)
+/** O texto montado passou do limite. Também aparece ao sair do campo que o fez passar. */
+const tooLong = computed(() => {
+  if (validation.value.ok || !(submitted.value || visited.value.size)) return undefined
+  return validation.value.errors.data
+})
+/** No Texto o contador está sempre no campo; nos outros tipos, só aparece perto do limite. */
+const bytes = computed(() => contentBytes(form.value))
+const showBytes = computed(() => form.value.contentType !== 'text' && bytes.value > QR_DATA_MAX_BYTES * 0.9)
 
 /** Aviso, não erro: contraste baixo ainda gera, mas alguns leitores podem não reconhecer. */
 const lowContrast = computed(() => {
@@ -49,36 +69,47 @@ const lowContrast = computed(() => {
   return ratio < LOW_CONTRAST_RATIO ? ratio : null
 })
 
-const FIELD_ORDER: QrConfigField[] = ['data', 'size', 'color', 'bgColor', 'format']
-const FIELD_IDS: Record<QrConfigField, string> = {
-  data: 'qr-data',
+/** Os campos depois do Conteúdo, na ordem da tela. */
+type OptionField = Exclude<QrConfigField, 'data'>
+const OPTION_FIELDS: OptionField[] = ['size', 'color', 'bgColor', 'format']
+const FIELD_IDS: Record<OptionField, string> = {
   size: 'qr-size',
   color: 'qr-color',
   bgColor: 'qr-bg-color',
   format: 'qr-format'
 }
 
+const content = useTemplateRef<HTMLElement>('content')
+
+/** Leva o foco ao primeiro campo do Conteúdo. A página usa ao abrir um item na Edição. */
+function focusContent(): void {
+  content.value?.querySelector<HTMLElement>('input, textarea')?.focus({ preventScroll: true })
+}
+defineExpose({ focusContent })
+
 async function onSubmit(): Promise<void> {
   submitted.value = true
   const result = validation.value
   if (result.ok) {
-    emit('submit', result.config)
+    emit('submit', result.config, result.content)
     return
   }
-  const first = FIELD_ORDER.find(field => result.errors[field])
+  // Depois do nextTick, os campos inválidos do Conteúdo já estão marcados.
   await nextTick()
-  if (first) document.getElementById(FIELD_IDS[first])?.focus()
+  const invalid = content.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
+  const option = OPTION_FIELDS.find(field => result.errors[field])
+  if (invalid) invalid.focus()
+  else if (result.errors.data) focusContent()
+  else if (option) document.getElementById(FIELD_IDS[option])?.focus()
 }
 
-/** Ctrl/⌘ + Enter gera direto do campo de Conteúdo. */
-function onDataKeydown(event: KeyboardEvent): void {
+/** Ctrl/⌘ + Enter gera direto dos campos do Conteúdo. */
+function onContentKeydown(event: KeyboardEvent): void {
   if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
     event.preventDefault()
     onSubmit()
   }
 }
-
-const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
 </script>
 
 <template>
@@ -96,7 +127,7 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
         name="edit"
         class="size-4 text-navy-accent"
       />
-      <span class="min-w-0 flex-1 truncate">Editando: <b class="font-semibold">{{ editing.config.data }}</b></span>
+      <span class="min-w-0 flex-1 truncate">Editando: <b class="font-semibold">{{ summaryText(editing.content) }}</b></span>
       <button
         type="button"
         class="btn btn-sm shrink-0 bg-white/10 text-white hover:bg-white/20"
@@ -106,34 +137,59 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
       </button>
     </div>
 
-    <div class="flex min-w-0 flex-col gap-1.75">
-      <label
-        :for="FIELD_IDS.data"
-        class="field-label"
-      >Conteúdo</label>
-      <textarea
-        :id="FIELD_IDS.data"
-        v-model="form.data"
-        class="min-h-26 w-full resize-y rounded-xl border border-line-strong bg-surface px-3.5 py-2.75 leading-[1.45] transition-[border-color,box-shadow] duration-150 placeholder:text-ink-3 focus:border-brand focus:ring-4 focus:ring-brand/18 focus:outline-none aria-invalid:border-err"
-        placeholder="https://supranet.com.br ou qualquer texto"
-        :aria-invalid="!!errors.data"
-        :aria-describedby="`qr-data-hint${errors.data ? ' qr-data-error' : ''}`"
-        @keydown="onDataKeydown"
+    <QrContentTypeField v-model="form.contentType" />
+
+    <div
+      ref="content"
+      class="flex min-w-0 flex-col gap-1.75"
+      @keydown="onContentKeydown"
+      @focusout="onFocusout"
+    >
+      <TextContent
+        v-if="form.contentType === 'text'"
+        v-model="form.contents.text"
+        :error="contentErrors.text?.text ?? tooLong"
       />
-      <p
-        id="qr-data-hint"
-        class="flex justify-between gap-2.5 text-xs text-ink-3"
-      >
-        <span>Texto livre ou URL. <kbd class="rounded-md border border-b-2 border-line-strong bg-surface-2 px-1.25 font-sans text-2xs font-semibold">Ctrl</kbd> + <kbd class="rounded-md border border-b-2 border-line-strong bg-surface-2 px-1.25 font-sans text-2xs font-semibold">Enter</kbd> gera.</span>
-        <span
-          class="font-semibold whitespace-nowrap tabular-nums"
-          :class="bytesClass"
-        >{{ formatBytes(dataBytes) }} / {{ formatBytes(QR_DATA_MAX_BYTES) }} bytes</span>
-      </p>
-      <FieldError
-        id="qr-data-error"
-        :message="errors.data"
+      <UrlContent
+        v-else-if="form.contentType === 'url'"
+        v-model="form.contents.url"
+        :errors="contentErrors.url"
       />
+      <WifiContent
+        v-else-if="form.contentType === 'wifi'"
+        v-model="form.contents.wifi"
+        :errors="contentErrors.wifi"
+      />
+      <ContactContent
+        v-else-if="form.contentType === 'contact'"
+        v-model="form.contents.contact"
+        :errors="contentErrors.contact"
+      />
+      <WhatsAppContent
+        v-else-if="form.contentType === 'whatsapp'"
+        v-model="form.contents.whatsapp"
+        :errors="contentErrors.whatsapp"
+      />
+      <PixContent
+        v-else-if="form.contentType === 'pix'"
+        v-model="form.contents.pix"
+        v-model:keys="form.pixKeys"
+        :errors="contentErrors.pix"
+      />
+      <AppStoreContent
+        v-else-if="form.contentType === 'app-store'"
+        v-model="form.contents['app-store']"
+        :errors="contentErrors['app-store']"
+      />
+      <template v-if="showBytes">
+        <FieldError
+          id="qr-content-error"
+          :message="tooLong && 'O conteúdo ficou longo demais para caber num QR Code. Encurte algum campo.'"
+        />
+        <p class="text-right text-xs text-ink-3">
+          <ByteCounter :bytes="bytes" />
+        </p>
+      </template>
     </div>
 
     <QrSizeField
