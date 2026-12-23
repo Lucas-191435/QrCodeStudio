@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Content } from '#shared/types/content'
 import type { HistoryItem } from '#shared/types/history'
+import type { QrPreferences } from '#shared/types/preferences'
 import type { QrConfig } from '#shared/types/qr'
 import { summaryText } from '#shared/utils/content'
 import { findSameConfig } from '#shared/utils/history'
@@ -11,13 +12,16 @@ import { currentDraft, EDIT_CONFLICT_MESSAGE, saveBlock as getSaveBlock, showSav
 const form = ref<QrFormState>(emptyQrFormState())
 const generator = useQrGenerator()
 const history = useHistoryStore()
+const preferences = usePreferencesStore()
+const { applySaved, restore } = usePreferredAppearance(form)
 const { download } = useQrDownload()
 const toast = useToast()
 
-// Depois da hidratação: o HTML do servidor vem sem o histórico, que só existe no navegador.
+// Depois da hidratação: o HTML do servidor vem sem o histórico e as Preferências, que só existem no navegador.
 // O aviso de F5 também só existe no navegador (no servidor não há window).
 onMounted(() => {
   history.load()
+  applySaved()
   window.addEventListener('beforeunload', onBeforeUnload)
 })
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
@@ -240,6 +244,18 @@ async function onClear(): Promise<void> {
   if (history.saveError) toast.error('Não foi possível limpar o histórico salvo neste navegador.')
   else toast.success('Histórico limpo.')
 }
+
+async function onSavePreferences(next: QrPreferences): Promise<void> {
+  await preferences.save(next)
+  if (preferences.saveError) toast.error(preferences.saveError)
+  else toast.success('Preferências salvas. O formulário vai abrir com estes valores.')
+}
+
+async function onRestorePreferences(): Promise<void> {
+  await restore()
+  if (preferences.saveError) toast.error(preferences.saveError)
+  else toast.success('Padrão original restaurado.')
+}
 </script>
 
 <template>
@@ -282,9 +298,13 @@ async function onClear(): Promise<void> {
           :conflict="conflict"
           :save-block="saveBlock"
           :show-save="showSave"
+          :default-appearance="preferences.current"
+          :has-preferences="preferences.saved !== null"
           @submit="onSubmit"
           @save="onSave"
           @cancel-edit="onCancelEdit"
+          @save-preferences="onSavePreferences"
+          @restore-preferences="onRestorePreferences"
         />
       </section>
 

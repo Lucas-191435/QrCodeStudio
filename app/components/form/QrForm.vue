@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Content } from '#shared/types/content'
 import type { HistoryItem } from '#shared/types/history'
+import type { QrPreferences } from '#shared/types/preferences'
 import type { QrConfig, QrConfigField, QrFieldErrors } from '#shared/types/qr'
 import { contrastRatio, LOW_CONTRAST_RATIO } from '#shared/utils/color'
 import { summaryText } from '#shared/utils/content'
+import { validatePreferences } from '#shared/utils/preferences'
 import { QR_DATA_MAX_BYTES } from '#shared/utils/qr-options'
 import type { ContentErrors, QrFormState } from '~/utils/qr-form'
 
@@ -18,8 +20,18 @@ const props = defineProps<{
   saveBlock: string | null
   /** O "Salvar" aparece: na Edição, ou depois da primeira Geração com sucesso. */
   showSave: boolean
+  /** O padrão em vigor: as Preferências salvas ou o Padrão original. */
+  defaultAppearance: QrPreferences
+  /** Há Preferências salvas. */
+  hasPreferences: boolean
 }>()
-const emit = defineEmits<{ submit: [config: QrConfig, content: Content], save: [], cancelEdit: [] }>()
+const emit = defineEmits<{
+  submit: [config: QrConfig, content: Content]
+  save: []
+  cancelEdit: []
+  savePreferences: [preferences: QrPreferences]
+  restorePreferences: []
+}>()
 
 /**
  * O "Salvar" bloqueado usa aria-disabled, e não disabled: continua focável pelo teclado,
@@ -68,6 +80,9 @@ const lowContrast = computed(() => {
   const ratio = contrastRatio(color, bgColor)
   return ratio < LOW_CONTRAST_RATIO ? ratio : null
 })
+
+/** A Aparência do formulário, ou null se inválida. Não depende de o Conteúdo estar preenchido. */
+const appearance = computed(() => validatePreferences(form.value))
 
 /** Os campos depois do Conteúdo, na ordem da tela. */
 type OptionField = Exclude<QrConfigField, 'data'>
@@ -228,6 +243,16 @@ function onContentKeydown(event: KeyboardEvent): void {
     <QrFormatField
       v-model="form.format"
       :error="errors.format"
+    />
+
+    <!-- Fora da Edição, para não confundir com o "Salvar alterações". -->
+    <QrPreferencesActions
+      v-if="!editing"
+      :appearance="appearance"
+      :current="defaultAppearance"
+      :has-saved="hasPreferences"
+      @save="emit('savePreferences', $event)"
+      @restore="emit('restorePreferences')"
     />
 
     <p
