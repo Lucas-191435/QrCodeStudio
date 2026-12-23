@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { HistoryItem, HistoryRepository } from '../../shared/types/history'
 import type { QrConfig } from '../../shared/types/qr'
-import { addToHistory, createHistoryItem } from '../../shared/utils/history'
+import { addToHistory, createHistoryItem, replaceInHistory } from '../../shared/utils/history'
 
 const SAVE_ERROR = 'Não foi possível salvar o histórico neste navegador. Ele vale só até você fechar esta aba.'
 
@@ -54,6 +54,12 @@ export const useHistoryStore = defineStore('history', () => {
     return persist(repo => repo.add(item), () => addToHistory(items.value, item))
   }
 
+  /** Edição: troca a Configuração do item `id` e o põe no topo, mantendo o id. */
+  function replace(id: string, config: QrConfig): Promise<void> {
+    const item = createHistoryItem(config, new Date(), id)
+    return persist(repo => repo.replace(item), () => replaceInHistory(items.value, item))
+  }
+
   function remove(id: string): Promise<void> {
     return persist(repo => repo.remove(id), () => items.value.filter(item => item.id !== id))
   }
@@ -65,5 +71,5 @@ export const useHistoryStore = defineStore('history', () => {
     }, () => [])
   }
 
-  return { items, ready, saveError, connect, load, add, remove, clear }
+  return { items, ready, saveError, connect, load, add, replace, remove, clear }
 })

@@ -19,5 +19,7 @@ export interface HistoryRepository {
   /** Devolve a lista já cortada no limite. */
   add(item: HistoryItem): Promise<HistoryItem[]>
   remove(id: string): Promise<HistoryItem[]>
+  /** Troca o item de mesmo id e o põe no topo. Se o id não existir mais, entra como novo. */
+  replace(item: HistoryItem): Promise<HistoryItem[]>
   clear(): Promise<void>
 }

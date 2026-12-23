@@ -2,6 +2,7 @@
 import type { HistoryItem } from '#shared/types/history'
 import type { QrConfig } from '#shared/types/qr'
 import { HISTORY_LIMIT, sameQrConfig } from '#shared/utils/history'
+import type { ConfirmDialogApi } from '~/utils/confirm'
 
 const props = defineProps<{
   items: readonly HistoryItem[]
@@ -9,9 +10,18 @@ const props = defineProps<{
   ready: boolean
   /** Configuração que está no Destaque agora, para marcar o item correspondente. */
   current: QrConfig | null
+  /** Id do item aberto no formulário em modo de Edição. */
+  editingId: string | null
   saveError: string | null
 }>()
-const emit = defineEmits<{ select: [item: HistoryItem], clear: [] }>()
+const emit = defineEmits<{
+  select: [item: HistoryItem]
+  edit: [item: HistoryItem]
+  /** Só depois da confirmação. */
+  remove: [item: HistoryItem]
+  /** Só depois da confirmação. */
+  clear: []
+}>()
 
 /** Atualiza o "há N min" a cada minuto. */
 const now = ref(Date.now())
@@ -24,31 +34,57 @@ onBeforeUnmount(() => clearInterval(timer))
 
 const isCurrent = (item: HistoryItem): boolean => props.current !== null && sameQrConfig(item.config, props.current)
 
-const dialog = ref<HTMLDialogElement | null>(null)
-const title = ref<HTMLElement | null>(null)
+const confirm = useTemplateRef<ConfirmDialogApi>('confirm')
+const section = useTemplateRef<HTMLElement>('section')
+const title = useTemplateRef<HTMLElement>('title')
 
-function askClear(): void {
-  if (!dialog.value) return
-  dialog.value.returnValue = ''
-  dialog.value.showModal()
+/**
+ * Para onde o foco vai quando a lista mudar depois de uma exclusão: o id do item vizinho,
+ * ou 'title' se a lista ficar vazia. O botão que tinha o foco some junto com o item.
+ */
+let pendingFocus: string | null = null
+
+watch(() => props.items, async () => {
+  if (!pendingFocus) return
+  const target = pendingFocus
+  pendingFocus = null
+  await nextTick()
+  const button = target === 'title'
+    ? null
+    : section.value?.querySelector<HTMLElement>(`[data-history-id="${CSS.escape(target)}"] [data-role="select"]`)
+  ;(button ?? title.value)?.focus()
+})
+
+async function askRemove(item: HistoryItem): Promise<void> {
+  const confirmed = await confirm.value?.open({
+    title: 'Excluir este QR Code?',
+    message: `"${truncateText(item.config.data)}" sai do histórico deste navegador. Isso não pode ser desfeito.`,
+    confirmLabel: 'Excluir'
+  })
+  if (!confirmed) return
+  const index = props.items.findIndex(existing => existing.id === item.id)
+  const neighbor = props.items[index + 1] ?? props.items[index - 1]
+  pendingFocus = neighbor?.id ?? 'title'
+  emit('remove', item)
 }
 
-/** O <dialog> fecha pelos botões (form method="dialog"), por Esc ou por clique no fundo escurecido. */
-function onDialogClose(): void {
-  if (dialog.value?.returnValue !== 'confirm') return
-  emit('clear')
+async function askClear(): Promise<void> {
+  const count = props.items.length
+  const confirmed = await confirm.value?.open({
+    title: 'Limpar o histórico?',
+    message: `${count === 1 ? 'O QR Code salvo' : `Os ${count} QR Codes salvos`} neste navegador ${count === 1 ? 'será apagado' : 'serão apagados'}. Isso não pode ser desfeito.`,
+    confirmLabel: 'Limpar histórico'
+  })
+  if (!confirmed) return
   // O botão "Limpar", que tinha o foco, some com a lista vazia: o foco vai para o título da seção.
-  title.value?.focus()
-}
-
-/** O conteúdo fica num <div> interno: um clique cujo alvo é o próprio <dialog> foi no fundo. */
-function onDialogClick(event: MouseEvent): void {
-  if (event.target === dialog.value) dialog.value?.close()
+  pendingFocus = 'title'
+  emit('clear')
 }
 </script>
 
 <template>
   <section
+    ref="section"
     class="card"
     aria-labelledby="history-title"
   >
@@ -136,49 +172,16 @@ function onDialogClick(event: MouseEvent): void {
           <QrHistoryItem
             :item="item"
             :current="isCurrent(item)"
+            :editing="item.id === editingId"
             :now="now"
             @select="emit('select', $event)"
+            @edit="emit('edit', $event)"
+            @remove="askRemove"
           />
         </li>
       </ul>
     </div>
 
-    <dialog
-      ref="dialog"
-      class="m-auto w-[min(420px,calc(100%-32px))] rounded-card border border-line bg-surface p-0 text-ink shadow-raised backdrop:bg-navy/45"
-      aria-labelledby="clear-title"
-      @close="onDialogClose"
-      @click="onDialogClick"
-    >
-      <div class="p-6">
-        <h2
-        id="clear-title"
-        class="text-xl font-bold text-navy"
-      >
-        Limpar o histórico?
-      </h2>
-      <p class="mt-2 text-sm text-ink-2">
-        {{ items.length === 1 ? 'O QR Code salvo' : `Os ${items.length} QR Codes salvos` }} neste navegador {{ items.length === 1 ? 'será apagado' : 'serão apagados' }}. Isso não pode ser desfeito.
-      </p>
-      <form
-        method="dialog"
-        class="mt-5 flex flex-wrap justify-end gap-2"
-      >
-        <button
-          class="btn btn-ghost"
-          value="cancel"
-        >
-          Cancelar
-        </button>
-        <button
-          class="btn btn-danger"
-          value="confirm"
-          autofocus
-        >
-          <AppIcon name="trash" />Limpar histórico
-        </button>
-      </form>
-      </div>
-    </dialog>
+    <AppConfirmDialog ref="confirm" />
   </section>
 </template>

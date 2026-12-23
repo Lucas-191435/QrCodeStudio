@@ -173,6 +173,12 @@
     @apply bg-err text-white hover:bg-err-hover;
   }
 
+  /* Botão só com ícone (precisa de aria-label). */
+  .btn-icon {
+    @apply grid size-8 shrink-0 place-items-center rounded-full text-ink-3 transition-colors duration-150
+      hover:bg-sunken hover:text-navy;
+  }
+
   .btn-sm {
     @apply h-8.5 px-3.5 text-sm;
   }

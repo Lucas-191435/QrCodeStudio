@@ -26,14 +26,37 @@ export function addToHistory(
   return [item, ...items.filter(existing => !sameQrConfig(existing.config, item.config))].slice(0, limit)
 }
 
+/**
+ * Substitui o item de mesmo id (Edição) e o põe no topo; se o id não existir, entra como novo.
+ * Outro item com a mesma Configuração também sai, para nunca haver repetidos
+ * (a interface já bloqueia esse caso antes de gerar).
+ */
+export function replaceInHistory(
+  items: readonly HistoryItem[],
+  item: HistoryItem,
+  limit: number = HISTORY_LIMIT
+): HistoryItem[] {
+  const others = items.filter(existing => existing.id !== item.id && !sameQrConfig(existing.config, item.config))
+  return [item, ...others].slice(0, limit)
+}
+
+/** O item com a mesma Configuração, ignorando `exceptId` (o próprio item em Edição). */
+export function findSameConfig(
+  items: readonly HistoryItem[],
+  config: Readonly<QrConfig>,
+  exceptId?: string
+): HistoryItem | undefined {
+  return items.find(item => item.id !== exceptId && sameQrConfig(item.config, config))
+}
+
 /** Id do item. `randomUUID` só existe em contexto seguro (https ou localhost); fora dele, um id aleatório basta. */
 export function createHistoryId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function createHistoryItem(config: QrConfig, now: Date = new Date()): HistoryItem {
-  return { id: createHistoryId(), config, createdAt: now.toISOString() }
+export function createHistoryItem(config: QrConfig, now: Date = new Date(), id: string = createHistoryId()): HistoryItem {
+  return { id, config, createdAt: now.toISOString() }
 }
 
 /** Valida um item lido de fora (localStorage, API). Devolve null se não for um Item do histórico válido. */

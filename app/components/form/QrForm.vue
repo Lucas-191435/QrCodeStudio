@@ -1,12 +1,30 @@
 <script setup lang="ts">
+import type { HistoryItem } from '#shared/types/history'
 import type { QrConfig, QrConfigField, QrFieldErrors } from '#shared/types/qr'
 import { contrastRatio, LOW_CONTRAST_RATIO } from '#shared/utils/color'
 import { QR_DATA_MAX_BYTES, utf8ByteLength, validateQrConfig } from '#shared/utils/qr-options'
 import type { QrFormState } from '~/utils/qr-form'
 
 const form = defineModel<QrFormState>({ required: true })
-defineProps<{ loading: boolean }>()
-const emit = defineEmits<{ submit: [config: QrConfig] }>()
+const props = defineProps<{
+  loading: boolean
+  /** Item aberto em modo de Edição: o formulário salva por cima dele. */
+  editing: HistoryItem | null
+  /** Por que a última tentativa foi bloqueada (ex.: Configuração repetida no histórico). */
+  conflict: string | null
+  /** Na Edição: por que "Salvar alterações" está bloqueado, ou null se pode salvar. */
+  saveBlock: string | null
+}>()
+const emit = defineEmits<{ submit: [config: QrConfig], save: [], cancelEdit: [] }>()
+
+/**
+ * O "Salvar" bloqueado usa aria-disabled, e não disabled: continua focável pelo teclado,
+ * e o leitor de tela lê o motivo (aria-describedby).
+ */
+function onSave(): void {
+  if (props.saveBlock || props.loading) return
+  emit('save')
+}
 
 /** Os erros só aparecem depois da primeira tentativa de gerar; daí em diante, ao vivo. */
 const submitted = ref(false)
@@ -67,6 +85,25 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
     novalidate
     @submit.prevent="onSubmit"
   >
+    <div
+      v-if="editing"
+      class="flex items-center gap-2.5 rounded-xl bg-navy py-1.5 pr-1.5 pl-3.5 text-sm text-white"
+      role="status"
+    >
+      <AppIcon
+        name="edit"
+        class="size-4 text-navy-accent"
+      />
+      <span class="min-w-0 flex-1 truncate">Editando: <b class="font-semibold">{{ editing.config.data }}</b></span>
+      <button
+        type="button"
+        class="btn btn-sm shrink-0 bg-white/10 text-white hover:bg-white/20"
+        @click="emit('cancelEdit')"
+      >
+        Cancelar
+      </button>
+    </div>
+
     <div class="flex min-w-0 flex-col gap-1.75">
       <label
         :for="FIELD_IDS.data"
@@ -135,11 +172,27 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
       :error="errors.format"
     />
 
-    <button
-      class="btn btn-primary w-full"
-      type="submit"
-      :disabled="loading"
+    <p
+      v-if="conflict"
+      class="flex items-start gap-2.5 rounded-xl bg-err-soft px-3.5 py-2.75 text-sm leading-[1.4] text-err"
+      role="alert"
     >
+      <AppIcon
+        name="alert"
+        class="mt-px"
+      />
+      <span>{{ conflict }}</span>
+    </p>
+
+    <div
+      class="grid gap-2"
+      :class="editing ? 'sm:grid-cols-2' : ''"
+    >
+      <button
+        class="btn btn-primary w-full"
+        type="submit"
+        :disabled="loading"
+      >
       <span
         v-if="loading"
         class="size-4.5 shrink-0 animate-spin rounded-full border-[2.5px] border-white/35 border-t-white"
@@ -150,6 +203,24 @@ const formatBytes = (n: number): string => n.toLocaleString('pt-BR')
         name="spark"
       />
       <span>{{ loading ? 'Gerando…' : 'Gerar QR Code' }}</span>
-    </button>
+      </button>
+      <button
+        v-if="editing"
+        class="btn btn-secondary w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:hover:border-line-strong"
+        type="button"
+        :aria-disabled="!!saveBlock || loading"
+        :aria-describedby="saveBlock ? 'qr-save-hint' : undefined"
+        @click="onSave"
+      >
+        <AppIcon name="check" />Salvar alterações
+      </button>
+    </div>
+    <p
+      v-if="editing && saveBlock"
+      id="qr-save-hint"
+      class="-mt-2.5 text-xs text-ink-3"
+    >
+      {{ saveBlock }}
+    </p>
   </form>
 </template>

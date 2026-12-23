@@ -24,6 +24,10 @@ export default defineNuxtConfig({
     goqrBaseUrl: GOQR_BASE_URL
   },
 
+  // Componentes agrupados em pastas (ui/, form/, highlight/, history/), mas usados pelo nome do arquivo:
+  // sem pathPrefix, history/QrHistory.vue continua sendo <QrHistory>, e não <HistoryQrHistory>.
+  components: [{ path: '~/components', pathPrefix: false }],
+
   css: ['~/assets/css/main.css'],
 
   vite: {

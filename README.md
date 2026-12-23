@@ -55,7 +55,8 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 - **Destaque:** a imagem gerada, com estados de vazio, carregando, erro (com "Tentar de novo" quando faz sentido) e sucesso.
 - **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`).
 - **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Clicar num item recarrega o formulário e o Destaque. Gerar de novo a mesma configuração sobe o item para o topo, sem duplicar. Dá para limpar tudo, com confirmação.
-- **Feedback:** avisos curtos (toasts) ao gerar e salvar, ao carregar do histórico, ao baixar, ao limpar e quando algo falha.
+- **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma prévia não salva pede confirmação. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
+- **Feedback:** avisos curtos (toasts) ao gerar e salvar, ao gerar uma prévia e ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
 - **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
 
 ## Arquitetura
@@ -64,7 +65,11 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 app/                     interface (Vue), roda no navegador e no SSR
 ├── pages/index.vue      a página: liga formulário, Destaque e histórico
 ├── layouts/default.vue  cabeçalho, rodapé e área dos avisos
-├── components/          QrForm (+ campos), QrHighlight, QrHistory, QrHistoryItem, AppToasts…
+├── components/          agrupados por parte da tela, usados pelo nome do arquivo
+│   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, FieldError
+│   ├── form/            QrForm e os campos (tamanho, cores, formato)
+│   ├── highlight/       QrHighlight
+│   └── history/         QrHistory, QrHistoryItem
 ├── composables/         useQrGenerator, useQrDownload, useToast
 ├── stores/history.ts    store Pinia do histórico
 ├── repositories/        local-history.ts: adaptador localStorage
@@ -86,13 +91,13 @@ tests/                   testes com bun test (shared/, app/ e server/)
 ### Decisões técnicas
 
 - **Proxy no servidor (`server/api/qr`)** em vez de chamar o goQR.me direto do navegador. Detalhes na seção seguinte.
-- **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
+- **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `replace`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
 - **Histórico só no navegador.** O `localStorage` não existe no servidor. Por isso o HTML do servidor vem com um esqueleto no lugar da lista, e o histórico é lido depois que a página carrega, sem diferença de hidratação. O que está salvo é validado na leitura: dados corrompidos, de outra versão ou inválidos são descartados sem quebrar a página. Se o navegador bloquear o armazenamento ou ele encher, a app avisa e o histórico vale só até fechar a aba.
 - **O histórico guarda a configuração, não a imagem.** A imagem "sempre vem da API". As miniaturas são pedidas ao proxy com 96 px, em vez do tamanho original, e com `loading="lazy"`.
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 86 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico, o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
+- **Testes:** 102 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o cliente do navegador, as regras do histórico e da edição, o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
 
 ## Integração com o goQR.me
 
@@ -120,7 +125,6 @@ No navegador, `app/utils/qr-client.ts` transforma qualquer falha numa mensagem a
 
 - **Histórico no servidor (SQLite).** Ficou de fora porque o container da avaliação roda sem volume (o arquivo do banco sumiria com o container) e, sem login, um banco no servidor misturaria o histórico de todo mundo. Para fazer: criar `server/api/history` com `bun:sqlite` (já vem no Bun, sem compilar nada no Docker), identificar o usuário por um cookie de sessão anônima, escrever um adaptador `app/repositories/api-history.ts` que implementa `HistoryRepository` chamando essa API, e trocá-lo no plugin `history.client.ts`. A store, os composables e os componentes não mudam. No Docker, persistir com `-v qr-data:/app/.data`.
 - **Preferências padrão** (tamanho e formato iniciais), que o enunciado lista como opcional. Seria uma segunda store no mesmo padrão: interface de repositório, adaptador `localStorage` e leitura depois da hidratação.
-- **Remover um item só do histórico.** A store e o repositório já têm `remove`; falta o botão na tela.
 - **Cache das imagens no servidor** com `useStorage()` do Nitro. Hoje o cache é só HTTP, no navegador.
 - **Testes de ponta a ponta e de componentes.** Os fluxos foram conferidos num Chrome automatizado contra o container de produção, mas esses scripts não estão no repositório. O próximo passo seria Playwright no CI e testes de componente com Vitest e `@nuxt/test-utils`.
 - **Extras sugeridos no enunciado:** modelos prontos (Wi-Fi, contato, URL) e tema escuro.

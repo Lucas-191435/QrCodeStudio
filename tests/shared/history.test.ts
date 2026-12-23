@@ -5,9 +5,11 @@ import {
   addToHistory,
   createHistoryId,
   createHistoryItem,
+  findSameConfig,
   HISTORY_LIMIT,
   parseHistoryItem,
   parseStoredHistory,
+  replaceInHistory,
   sameQrConfig,
   serializeHistory
 } from '../../shared/utils/history'
@@ -60,6 +62,44 @@ describe('addToHistory', () => {
   })
 })
 
+describe('replaceInHistory', () => {
+  const edited = (id: string, data: string): HistoryItem => ({ id, config: config(data), createdAt: '2026-12-23T10:00:00.000Z' })
+
+  test('troca o item de mesmo id e o põe no topo, mantendo o id', () => {
+    const result = replaceInHistory([item('a'), item('b'), item('c')], edited('id-c-300', 'c editado'))
+    expect(result.map(i => i.id)).toEqual(['id-c-300', 'id-a-300', 'id-b-300'])
+    expect(result[0]!.config.data).toBe('c editado')
+    expect(result[0]!.createdAt).toBe('2026-12-23T10:00:00.000Z')
+  })
+
+  test('não duplica', () => {
+    expect(replaceInHistory([item('a'), item('b')], edited('id-b-300', 'b2'))).toHaveLength(2)
+  })
+
+  test('id que não existe mais entra como novo, no topo', () => {
+    const result = replaceInHistory([item('a')], edited('sumiu', 'novo'))
+    expect(result.map(i => i.id)).toEqual(['sumiu', 'id-a-300'])
+  })
+
+  test('outro item com a mesma Configuração sai', () => {
+    const result = replaceInHistory([item('a'), item('b')], edited('id-b-300', 'a'))
+    expect(result.map(i => i.id)).toEqual(['id-b-300'])
+  })
+
+  test('corta no limite', () => {
+    expect(replaceInHistory([item('a'), item('b'), item('c')], edited('novo', 'd'), 2).map(i => i.config.data)).toEqual(['d', 'a'])
+  })
+})
+
+describe('findSameConfig', () => {
+  test('acha a mesma Configuração, ignorando o próprio item', () => {
+    const items = [item('a'), item('b')]
+    expect(findSameConfig(items, config('b'))?.id).toBe('id-b-300')
+    expect(findSameConfig(items, config('b'), 'id-b-300')).toBeUndefined()
+    expect(findSameConfig(items, config('z'))).toBeUndefined()
+  })
+})
+
 describe('createHistoryItem / createHistoryId', () => {
   test('cria item com id único e data ISO', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
@@ -67,6 +107,7 @@ describe('createHistoryItem / createHistoryId', () => {
     expect(created.createdAt).toBe('2026-12-22T12:00:00.000Z')
     expect(created.config).toEqual(config('a'))
     expect(createHistoryId()).not.toBe(createHistoryId())
+    expect(createHistoryItem(config('a'), now, 'fixo').id).toBe('fixo')
   })
 })
 

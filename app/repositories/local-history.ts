@@ -1,5 +1,5 @@
 import type { HistoryItem, HistoryRepository } from '../../shared/types/history'
-import { addToHistory, HISTORY_LIMIT, parseStoredHistory, serializeHistory } from '../../shared/utils/history'
+import { addToHistory, HISTORY_LIMIT, parseStoredHistory, replaceInHistory, serializeHistory } from '../../shared/utils/history'
 
 export const HISTORY_STORAGE_KEY = 'qr-code-studio:history'
 
@@ -63,6 +63,9 @@ export function createLocalHistoryRepository(
     },
     async add(item) {
       return write(addToHistory(read(), item, limit))
+    },
+    async replace(item) {
+      return write(replaceInHistory(read(), item, limit))
     },
     async remove(id) {
       return write(read().filter(item => item.id !== id))

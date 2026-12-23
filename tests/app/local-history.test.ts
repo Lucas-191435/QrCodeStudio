@@ -66,6 +66,22 @@ describe('createLocalHistoryRepository', () => {
     expect(await repo.list()).toEqual([])
   })
 
+  test('replace troca o item, mantém o id, põe no topo e grava', async () => {
+    const { storage, data } = memoryStorage({ [HISTORY_STORAGE_KEY]: serializeHistory([item('a'), item('b')]) })
+    const repo = createLocalHistoryRepository(() => storage)
+    const edited = { ...item('b editado'), id: 'id-b' }
+    const saved = await repo.replace(edited)
+    expect(saved.map(i => [i.id, i.config.data])).toEqual([['id-b', 'b editado'], ['id-a', 'a']])
+    expect(JSON.parse(data.get(HISTORY_STORAGE_KEY)!).items).toEqual(saved)
+  })
+
+  test('replace com armazenamento bloqueado lança HistoryStorageError', async () => {
+    const repo = createLocalHistoryRepository(() => {
+      throw new DOMException('bloqueado', 'SecurityError')
+    })
+    await expect(repo.replace(item('a'))).rejects.toBeInstanceOf(HistoryStorageError)
+  })
+
   test('sem espaço, tira os mais antigos e tenta de novo', async () => {
     const { storage } = memoryStorage({ [HISTORY_STORAGE_KEY]: serializeHistory([item('b'), item('a')]) }, 2)
     const saved = await createLocalHistoryRepository(() => storage).add(item('c'))

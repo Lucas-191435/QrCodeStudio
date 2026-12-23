@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useHistoryStore } from '../../app/stores/history'
 import type { HistoryItem, HistoryRepository } from '../../shared/types/history'
 import type { QrConfig } from '../../shared/types/qr'
-import { addToHistory } from '../../shared/utils/history'
+import { addToHistory, replaceInHistory } from '../../shared/utils/history'
 
 const config = (data: string): QrConfig => ({ data, size: 300, color: '#000000', bgColor: '#ffffff', format: 'png' })
 
@@ -19,6 +19,10 @@ function fakeRepository(initial: HistoryItem[] = []) {
     add: async (item) => {
       guard()
       return (items = addToHistory(items, item))
+    },
+    replace: async (item) => {
+      guard()
+      return (items = replaceInHistory(items, item))
     },
     remove: async (id) => {
       guard()
@@ -67,6 +71,29 @@ describe('useHistoryStore', () => {
     state.failing = false
     await store.add(config('b'))
     expect(store.saveError).toBeNull()
+  })
+
+  test('replace troca a Configuração, mantém o id e põe no topo', async () => {
+    const store = useHistoryStore()
+    store.connect(fakeRepository().repository)
+    await store.add(config('a'))
+    await store.add(config('b'))
+    const id = store.items[1]!.id
+    await store.replace(id, config('a editado'))
+    expect(store.items.map(i => [i.id, i.config.data])).toEqual([[id, 'a editado'], [store.items[1]!.id, 'b']])
+    expect(store.items).toHaveLength(2)
+  })
+
+  test('replace que falha ao gravar aplica em memória e avisa', async () => {
+    const store = useHistoryStore()
+    const { repository, state } = fakeRepository()
+    store.connect(repository)
+    await store.add(config('a'))
+    const id = store.items[0]!.id
+    state.failing = true
+    await store.replace(id, config('a2'))
+    expect(store.items.map(i => [i.id, i.config.data])).toEqual([[id, 'a2']])
+    expect(store.saveError).toContain('Não foi possível salvar')
   })
 
   test('remove e clear', async () => {
