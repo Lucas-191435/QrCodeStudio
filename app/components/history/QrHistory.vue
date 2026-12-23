@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { HistoryItem } from '#shared/types/history'
 import type { QrConfig } from '#shared/types/qr'
+import { summaryText } from '#shared/utils/content'
 import { HISTORY_LIMIT, sameQrConfig } from '#shared/utils/history'
 import type { ConfirmDialogApi } from '~/utils/confirm'
 
@@ -58,7 +59,7 @@ watch(() => props.items, async () => {
 async function askRemove(item: HistoryItem): Promise<void> {
   const confirmed = await confirm.value?.open({
     title: 'Excluir este QR Code?',
-    message: `"${truncateText(item.config.data)}" sai do histórico deste navegador. Isso não pode ser desfeito.`,
+    message: `"${truncateText(summaryText(item.content))}" sai do histórico deste navegador. Isso não pode ser desfeito.`,
     confirmLabel: 'Excluir'
   })
   if (!confirmed) return

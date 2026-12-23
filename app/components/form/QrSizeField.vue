@@ -30,7 +30,7 @@ function onCustomInput(event: Event): void {
         v-for="preset in SIZE_PRESETS"
         :key="preset"
         type="button"
-        class="inline-flex h-9 items-center rounded-full border border-line-strong bg-surface px-3.5 text-sm font-semibold text-ink-2 tabular-nums hover:not-aria-pressed:border-navy hover:not-aria-pressed:text-navy aria-pressed:border-navy aria-pressed:bg-navy aria-pressed:text-white"
+        class="chip"
         :aria-pressed="size === String(preset)"
         @click="size = String(preset)"
       >

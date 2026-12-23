@@ -99,7 +99,7 @@ export default defineNuxtConfig({
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        { name: 'description', content: 'Gere QR Codes personalizados a partir de textos e links, com tamanho, cores e formato à sua escolha.' },
+        { name: 'description', content: 'Gere QR Codes personalizados a partir de textos, links, redes Wi-Fi, contatos, WhatsApp e Pix, com tamanho, cores e formato à sua escolha.' },
         { name: 'theme-color', content: '#012d3d' }
       ],
       link: [

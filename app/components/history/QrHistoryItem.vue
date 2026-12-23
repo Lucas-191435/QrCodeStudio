@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HistoryItem } from '#shared/types/history'
+import { summarizeContent, summaryText } from '#shared/utils/content'
 import { buildThumbnailUrl } from '#shared/utils/qr-url'
 
 const props = defineProps<{
@@ -17,6 +18,12 @@ defineEmits<{ select: [item: HistoryItem], edit: [item: HistoryItem], remove: [i
 const thumbnailFailed = ref(false)
 watch(() => buildThumbnailUrl(props.item.config), () => (thumbnailFailed.value = false))
 
+const fullSummary = computed(() => summaryText(props.item.content))
+/** No cartão o ícone faz o papel do nome do tipo ('Wi-Fi: '), que fica só para leitor de tela: o espaço é curto. */
+const card = computed(() => {
+  const { text } = summarizeContent(props.item.content)
+  return { text, prefix: fullSummary.value === text ? '' : fullSummary.value.slice(0, -text.length) }
+})
 const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value === props.item.config.format)?.label ?? '')
 </script>
 
@@ -58,7 +65,13 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
         @error="thumbnailFailed = true"
       >
       <span class="flex min-w-0 flex-1 flex-col gap-0.75">
-        <b class="truncate text-sm font-semibold text-ink"><span class="sr-only">Carregar: </span>{{ item.config.data }}</b>
+        <span class="flex min-w-0 items-center gap-1.5">
+          <AppIcon
+            :name="CONTENT_ICONS[item.content.type]"
+            class="size-3.5 shrink-0 text-ink-3"
+          />
+          <b class="truncate text-sm font-semibold text-ink"><span class="sr-only">Carregar: {{ card.prefix }}</span>{{ card.text }}</b>
+        </span>
         <small class="flex flex-wrap items-center gap-1.5 text-xs text-ink-3">
           <span
             v-if="editing"
@@ -83,7 +96,7 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
         type="button"
         class="btn-icon"
         data-role="edit"
-        :aria-label="`Editar o QR Code de: ${item.config.data}`"
+        :aria-label="`Editar o QR Code de: ${fullSummary}`"
         title="Editar"
         @click="$emit('edit', item)"
       >
@@ -96,7 +109,7 @@ const formatLabel = computed(() => FORMAT_OPTIONS.find(option => option.value ==
         type="button"
         class="btn-icon hover:bg-err-soft hover:text-err"
         data-role="remove"
-        :aria-label="`Excluir o QR Code de: ${item.config.data}`"
+        :aria-label="`Excluir o QR Code de: ${fullSummary}`"
         title="Excluir"
         @click="$emit('remove', item)"
       >

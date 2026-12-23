@@ -1,6 +1,6 @@
 # QR Code Studio
 
-Gerador de QR Codes feito com **Nuxt 4 + TypeScript**, rodando com **Bun**. Você digita um texto ou URL, escolhe tamanho, cores e formato, e a imagem é gerada na hora pela API pública do [goQR.me](https://goqr.me/api/). Os QR Codes que você salvar (os últimos 10) ficam num histórico do navegador e podem ser reabertos, editados ou baixados.
+Gerador de QR Codes feito com **Nuxt 4 + TypeScript**, rodando com **Bun**. Você escolhe o que o QR Code vai levar (texto, URL, Wi-Fi, contato, WhatsApp, Pix ou link de loja de apps), define tamanho, cores e formato, e a imagem é gerada na hora pela API pública do [goQR.me](https://goqr.me/api/). Os QR Codes que você salvar (os últimos 10) ficam num histórico do navegador e podem ser reabertos, editados ou baixados.
 
 ## Como rodar
 
@@ -60,13 +60,25 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 
 ## Funcionalidades
 
-- **Geração:** conteúdo livre (texto ou URL), tamanho (atalhos de 150, 300, 500 e 1000 px, ou um valor de 10 a 1000), cor do QR, cor de fundo e formato (PNG, JPEG ou SVG).
-- **Validação no formulário:** mensagem em cada campo, foco no primeiro campo com erro, contador de bytes do conteúdo e aviso quando o contraste entre as cores é baixo demais para leitores de QR Code.
+- **Geração:** conteúdo de sete tipos, tamanho (atalhos de 150, 300, 500 e 1000 px, ou um valor de 10 a 1000), cor do QR, cor de fundo e formato (PNG, JPEG ou SVG).
+- **Tipos de conteúdo.** Cada tipo tem os seus campos, e a app monta o texto do QR Code no formato que os celulares reconhecem. Trocar de tipo não apaga o que já foi preenchido nos outros.
+
+  | Tipo | O que a pessoa preenche | O que vai no QR Code |
+  | --- | --- | --- |
+  | **Texto** (padrão) | Qualquer texto | O texto, exatamente como foi digitado |
+  | **URL** | Um endereço `http` ou `https` | O endereço, com `https://` na frente se faltar |
+  | **Wi-Fi** | Rede, segurança (WPA/WPA2, WEP ou aberta), senha e rede oculta | O formato `WIFI:`, que oferece conectar |
+  | **Contato** | Nome, telefone, e-mail, site, empresa e cargo | Um vCard 3.0, que oferece salvar o contato |
+  | **WhatsApp** | Número e, se quiser, uma mensagem | O link `https://wa.me/…`, que abre a conversa com a mensagem já escrita |
+  | **Pix** | Chave (CPF, CNPJ, celular, e-mail ou aleatória), nome, cidade e, se quiser, valor, identificador e descrição | Um Pix estático no padrão BR Code do Banco Central |
+  | **Loja de apps** | Um link da App Store ou do Google Play | O link |
+
+- **Validação no formulário:** mensagem em cada campo, ao sair dele ou ao gerar, foco no primeiro campo com erro, campos que só aceitam o que faz sentido (CPF e celular ignoram letras e ganham a pontuação sozinhos), conferência dos dígitos do CPF e do CNPJ, inclusive o CNPJ com letras, contador de bytes do conteúdo e aviso quando o contraste entre as cores é baixo demais para leitores de QR Code.
 - **Destaque:** a imagem gerada, com estados de vazio, carregando, erro (com "Tentar de novo" quando faz sentido) e sucesso.
 - **Gerar e depois salvar.** "Gerar QR Code" mostra o resultado no Destaque sem gravar nada. Depois da primeira geração aparece o "Salvar no histórico", que grava o que o Destaque mostra, sem chamar a API de novo. Ele fica bloqueado, com uma dica, quando o formulário mudou depois de gerar ou quando aquele QR Code já está salvo. Gerar algo que já está no histórico só marca o item.
 - **QR Code não salvo:** reexibir ou editar um item com um QR gerado e ainda não salvo pede para descartá-lo antes. F5 ou fechar a aba nesse estado mostra o aviso do navegador. Excluir outro item ou limpar o histórico não mexe no QR não salvo.
 - **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`), salvo ou não.
-- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Clicar num item recarrega o formulário e o Destaque. A mesma configuração nunca aparece duas vezes. Dá para limpar tudo, com confirmação.
+- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Cada item mostra um resumo legível, como o nome da rede ou do contato, sem a senha nem a chave Pix. Clicar num item recarrega o formulário, com o tipo e os campos como foram digitados, e o Destaque. A mesma configuração nunca aparece duas vezes. Dá para limpar tudo, com confirmação.
 - **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma versão gerada e não salva pede confirmação; em "Cancelar", descartar volta o formulário ao item original. Salvar sem mudar nada só sobe o item para o topo. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
 - **Feedback:** avisos curtos (toasts) ao gerar (dizendo o que fazer para salvar), ao salvar no histórico, ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
 - **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
@@ -78,11 +90,12 @@ app/                     interface (Vue), roda no navegador e no SSR
 ├── pages/index.vue      a página: liga formulário, Destaque e histórico
 ├── layouts/default.vue  cabeçalho, rodapé e área dos avisos
 ├── components/          agrupados por parte da tela, usados pelo nome do arquivo
-│   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, FieldError
-│   ├── form/            QrForm e os campos (tamanho, cores, formato)
+│   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, TextField, FieldError…
+│   ├── form/            QrForm e os campos (tipo, tamanho, cores, formato)
+│   │   └── content/     um componente por tipo de conteúdo
 │   ├── highlight/       QrHighlight
 │   └── history/         QrHistory, QrHistoryItem
-├── composables/         useQrGenerator, useQrDownload, useToast
+├── composables/         useQrGenerator, useQrDownload, useToast, useVisitedFields
 ├── stores/history.ts    store Pinia do histórico
 ├── repositories/        local-history.ts: adaptador localStorage
 ├── plugins/             history.client.ts: liga a store ao adaptador
@@ -95,8 +108,9 @@ server/                  Nitro (servidor do Nuxt)
 ├── utils/qr-rate-limit.ts liga o limite ao /api/qr: configuração e chave do cliente
 └── plugins/shutdown.ts  encerra o servidor ao receber SIGTERM/SIGINT
 shared/                  código usado pelos dois lados, sem dependência do Nuxt
-├── types/               QrConfig, QrError, HistoryItem, HistoryRepository
+├── types/               QrConfig, Content, QrError, HistoryItem, HistoryRepository
 └── utils/               validação, montagem das URLs, regras do histórico, contraste
+    └── content/         um arquivo por tipo: monta, valida, lê e resume o conteúdo
 tests/                   testes com bun test (shared/, app/ e server/)
 ```
 
@@ -109,10 +123,12 @@ tests/                   testes com bun test (shared/, app/ e server/)
 - **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `replace`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
 - **Histórico só no navegador.** O `localStorage` não existe no servidor. Por isso o HTML do servidor vem com um esqueleto no lugar da lista, e o histórico é lido depois que a página carrega, sem diferença de hidratação. O que está salvo é validado na leitura: dados corrompidos, de outra versão ou inválidos são descartados sem quebrar a página. Se o navegador bloquear o armazenamento ou ele encher, a app avisa e o histórico vale só até fechar a aba.
 - **O histórico guarda a configuração, não a imagem.** A imagem "sempre vem da API". As miniaturas são pedidas ao proxy com 96 px, em vez do tamanho original, e com `loading="lazy"`.
+- **O tipo de conteúdo é da app, não da API.** O goQR.me só codifica um texto. Cada tipo é um módulo de funções puras em `shared/utils/content/` que monta esse texto, então o proxy e a chamada à API são os mesmos para todos, e um tipo novo não mexe neles.
+- **O histórico guarda o tipo e os campos**, além do texto montado, em vez de deduzir o tipo pelo texto. Assim a edição reabre o que a pessoa digitou ("João" num Pix volta com acento, embora o padrão exija "Joao" no QR Code). Na leitura, a app monta o texto de novo a partir dos campos: se não bater com o salvo, ou se o item não tiver tipo, ele abre como Texto, sem se perder.
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 121 testes unitários com `bun test`. Eles cobrem a validação, a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
+- **Testes:** 345 testes unitários com `bun test`. Eles cobrem a validação, os sete tipos de conteúdo (com o exemplo do manual do Pix conferido caractere por caractere), a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado) e a store com um repositório falso.
 
 ## Integração com o goQR.me
 
@@ -130,7 +146,7 @@ GET /api/qr?data=<conteúdo>&size=300&color=%23000000&bgColor=%23ffffff&format=p
    - tamanho, formato ou cor inválidos são trocados pelo padrão, sem aviso.
 
    Por isso o limite do conteúdo é contado em bytes (acentos e emojis ocupam mais), e a validação acontece do nosso lado.
-4. **Resposta.** Em caso de sucesso, devolve a imagem com cache de 7 dias (a mesma configuração sempre gera a mesma imagem) e uma política de segurança restrita, já que o SVG é servido pelo nosso domínio. Em caso de falha, devolve JSON com um código e uma mensagem pronta para o usuário: `upstream` (`502`), quando o goQR falhou ou respondeu algo que não é a imagem pedida, `timeout` (`504`) ou `rate-limited` (`429`, com `Retry-After`). Nenhum stack trace chega ao navegador.
+4. **Resposta.** Em caso de sucesso, devolve a imagem com cache de 7 dias no navegador (a mesma configuração sempre gera a mesma imagem) e uma política de segurança restrita, já que o SVG é servido pelo nosso domínio. Em caso de falha, devolve JSON com um código e uma mensagem pronta para o usuário: `upstream` (`502`), quando o goQR falhou ou respondeu algo que não é a imagem pedida, `timeout` (`504`) ou `rate-limited` (`429`, com `Retry-After`). Nenhum stack trace chega ao navegador.
 
 No navegador, `app/utils/qr-client.ts` transforma qualquer falha numa mensagem amigável: sem conexão, demorou demais, serviço falhou ou campo inválido. O navegador espera até 15 s, mais que o servidor, para o `504` dele chegar primeiro. A imagem recebida vira um blob local, e o download usa esse blob, sem nova requisição e sem depender de CORS.
 
@@ -138,7 +154,15 @@ No navegador, `app/utils/qr-client.ts` transforma qualquer falha numa mensagem a
 
 ## Segurança
 
-A app não tem login, banco nem dados pessoais. O que ela protege é o proxy, que gasta recurso de verdade, e a página, contra injeção de scripts.
+A app não tem login nem banco. O que ela protege é o proxy, que gasta recurso de verdade, a página, contra injeção de scripts, e os dados que a pessoa põe no QR Code.
+
+- **Por onde passam a senha do Wi-Fi, o contato, o WhatsApp e a chave Pix.** Um aviso no formulário resume isto para quem usa:
+  - **goQR.me:** recebe o conteúdo inteiro, porque é ele quem gera a imagem.
+  - **URL do `/api/qr`:** o conteúdo vai na query string. O servidor da app não registra as URLs, mas um proxy reverso na frente costuma registrar: nesse caso, tire a query string do log dessa rota.
+  - **Cache:** a resposta é `private`, então só o navegador da pessoa a guarda, por até 7 dias, nunca um cache compartilhado.
+  - **Histórico:** se a pessoa salvar, os dados ficam em texto puro no `localStorage`. Sem a senha não daria para refazer nem editar o QR Code. Excluir o item ou limpar o histórico os apaga de lá.
+  - **Na tela:** a senha começa oculta, e ela e a chave Pix não aparecem no histórico, no Destaque nem no nome do arquivo. Quem cola um `WIFI:…` pronto no tipo Texto vê o texto inteiro.
+- **O Pix é conferido só no formato.** A app não consulta o Banco Central: ela não sabe se a chave existe nem de quem é. Por isso a tela pede para testar no app do banco antes de divulgar.
 
 - **Validação no servidor.** O `/api/qr` valida tudo com as mesmas regras do formulário antes de chamar o goQR. O endereço do goQR é fixo, configurado no servidor: o usuário só manda os parâmetros e nunca escolhe para onde o servidor faz a requisição (sem SSRF).
 - **Resposta conferida.** O servidor confere o tipo e os primeiros bytes da imagem do goQR, e a chamada tem tempo máximo. O SVG é servido com `Content-Security-Policy: default-src 'none'` e `nosniff`: aberto direto no navegador, ele não executa nada.
@@ -160,4 +184,7 @@ A app não tem login, banco nem dados pessoais. O que ela protege é o proxy, qu
 - **Preferências padrão** (tamanho e formato iniciais), que o enunciado lista como opcional. Seria uma segunda store no mesmo padrão: interface de repositório, adaptador `localStorage` e leitura depois da hidratação.
 - **Cache das imagens no servidor** com `useStorage()` do Nitro. Hoje o cache é só HTTP, no navegador.
 - **Testes de ponta a ponta e de componentes.** Os fluxos foram conferidos num Chrome automatizado contra o container de produção, mas esses scripts não estão no repositório. O próximo passo seria Playwright no CI e testes de componente com Vitest e `@nuxt/test-utils`.
-- **Extras sugeridos no enunciado:** modelos prontos (Wi-Fi, contato, URL) e tema escuro.
+- **Leitura em aparelhos.** Os QR Codes de Pix, de contato e de WhatsApp gerados pela app foram lidos de volta pelo leitor do goQR.me e vieram idênticos. Falta testar com câmeras de iPhone e Android (rede oculta e acentos no contato são os pontos que mais variam) e com apps de banco.
+- **Pix dinâmico**, com cobrança e confirmação de pagamento: exige um banco ou PSP. O que a app gera é o estático.
+- **Um QR Code para as duas lojas.** Um QR Code leva a um endereço só. Para abrir a loja certa em cada celular, seria preciso uma página de redirecionamento.
+- **Extras sugeridos no enunciado:** tema escuro e links para compartilhar um QR Code específico.

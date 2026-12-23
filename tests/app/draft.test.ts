@@ -5,7 +5,7 @@ import type { QrConfig } from '../../shared/types/qr'
 
 const config = (data: string, overrides: Partial<QrConfig> = {}): QrConfig =>
   ({ data, size: 300, color: '#000000', bgColor: '#ffffff', format: 'png', ...overrides })
-const item = (id: string, data: string): HistoryItem => ({ id, config: config(data), createdAt: '2026-12-23T10:00:00.000Z' })
+const item = (id: string, data: string): HistoryItem => ({ id, config: config(data), content: { type: 'text', fields: { text: data } }, createdAt: '2026-12-23T10:00:00.000Z' })
 
 const alfa = item('a', 'alfa')
 const items = [alfa, item('b', 'beta')]

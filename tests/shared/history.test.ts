@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { Content } from '../../shared/types/content'
 import type { HistoryItem } from '../../shared/types/history'
 import type { QrConfig } from '../../shared/types/qr'
 import {
@@ -17,8 +18,10 @@ import {
 const config = (data: string, overrides: Partial<QrConfig> = {}): QrConfig =>
   ({ data, size: 300, color: '#000000', bgColor: '#ffffff', format: 'png', ...overrides })
 
+const asText = (data: string): Content => ({ type: 'text', fields: { text: data } })
+
 const item = (data: string, overrides: Partial<QrConfig> = {}): HistoryItem =>
-  ({ id: `id-${data}-${overrides.size ?? 300}`, config: config(data, overrides), createdAt: '2026-12-22T10:00:00.000Z' })
+  ({ id: `id-${data}-${overrides.size ?? 300}`, config: config(data, overrides), content: asText(data), createdAt: '2026-12-22T10:00:00.000Z' })
 
 describe('sameQrConfig', () => {
   test('compara todos os campos', () => {
@@ -63,7 +66,7 @@ describe('addToHistory', () => {
 })
 
 describe('replaceInHistory', () => {
-  const edited = (id: string, data: string): HistoryItem => ({ id, config: config(data), createdAt: '2026-12-23T10:00:00.000Z' })
+  const edited = (id: string, data: string): HistoryItem => ({ id, config: config(data), content: asText(data), createdAt: '2026-12-23T10:00:00.000Z' })
 
   test('troca o item de mesmo id e o põe no topo, mantendo o id', () => {
     const result = replaceInHistory([item('a'), item('b'), item('c')], edited('id-c-300', 'c editado'))
@@ -103,11 +106,11 @@ describe('findSameConfig', () => {
 describe('createHistoryItem / createHistoryId', () => {
   test('cria item com id único e data ISO', () => {
     const now = new Date('2026-12-22T12:00:00.000Z')
-    const created = createHistoryItem(config('a'), now)
+    const created = createHistoryItem(config('a'), asText('a'), now)
     expect(created.createdAt).toBe('2026-12-22T12:00:00.000Z')
     expect(created.config).toEqual(config('a'))
     expect(createHistoryId()).not.toBe(createHistoryId())
-    expect(createHistoryItem(config('a'), now, 'fixo').id).toBe('fixo')
+    expect(createHistoryItem(config('a'), asText('a'), now, 'fixo').id).toBe('fixo')
   })
 })
 
@@ -148,5 +151,32 @@ describe('parseStoredHistory / serializeHistory', () => {
   test('descarta itens inválidos e repetidos, e corta no limite', () => {
     const raw = JSON.stringify({ version: 1, items: [item('a'), { id: 'ruim' }, { ...item('a'), id: 'repetido' }, item('b'), item('c')] })
     expect(parseStoredHistory(raw, 2).map(i => i.id)).toEqual(['id-a-300', 'id-b-300'])
+  })
+})
+
+describe('tipo e campos no histórico salvo', () => {
+  const wifi: Content = { type: 'wifi', fields: { ssid: ' Café ', security: 'WPA', password: 'pao;de;queijo', hidden: true } }
+  const contents: [Content, string][] = [
+    [asText('  olá\nmundo '), '  olá\nmundo '],
+    [{ type: 'url', fields: { url: 'supranet.com.br' } }, 'https://supranet.com.br'],
+    [wifi, 'WIFI:T:WPA;S: Café ;P:pao\\;de\\;queijo;H:true;;']
+  ]
+
+  test('salvar e ler devolve os campos como foram digitados', () => {
+    const items = contents.map(([content, data], i) => ({ ...item(data), id: String(i), content }))
+    expect(parseStoredHistory(serializeHistory(items))).toEqual(items)
+  })
+
+  test('histórico gravado antes de existir o tipo abre inteiro, tudo em Texto', () => {
+    const datas = ['olá', 'https://supranet.com.br', 'WIFI:T:WPA;S:Casa;P:senha123;;']
+    const old = datas.map((data, i) => ({ id: String(i), config: config(data), createdAt: '2026-12-22T10:00:00.000Z' }))
+    const result = parseStoredHistory(JSON.stringify({ version: 1, items: old }))
+    expect(result.map(i => i.content)).toEqual(datas.map(asText))
+    expect(result.map(i => i.config.data)).toEqual(datas)
+  })
+
+  test('campos que não montam o Conteúdo salvo não descartam o item', () => {
+    const broken = { ...item('https://a.com'), content: { type: 'url', fields: { url: 'https://b.com' } } }
+    expect(parseHistoryItem(broken)?.content).toEqual(asText('https://a.com'))
   })
 })
