@@ -6,6 +6,7 @@ import {
   addToHistory,
   createHistoryId,
   createHistoryItem,
+  evictedByAdding,
   findSameConfig,
   HISTORY_LIMIT,
   parseHistoryItem,
@@ -31,6 +32,22 @@ describe('sameQrConfig', () => {
     expect(sameQrConfig(config('a'), config('a', { color: '#012d3d' }))).toBe(false)
     expect(sameQrConfig(config('a'), config('a', { bgColor: '#f3f1ec' }))).toBe(false)
     expect(sameQrConfig(config('a'), config('a', { format: 'svg' }))).toBe(false)
+  })
+})
+
+describe('evictedByAdding', () => {
+  const full = Array.from({ length: HISTORY_LIMIT }, (_, i) => item(`q${i}`))
+
+  test('com o histórico cheio, é o mesmo item que o addToHistory tira', () => {
+    const evicted = evictedByAdding(full, config('novo'))
+    expect(evicted).toEqual(full.at(-1)!)
+    expect(addToHistory(full, item('novo'))).not.toContainEqual(evicted!)
+  })
+
+  test('com espaço, ou se a Configuração já está salva, ninguém sai', () => {
+    expect(evictedByAdding([], config('novo'))).toBeNull()
+    expect(evictedByAdding(full.slice(1), config('novo'))).toBeNull()
+    expect(evictedByAdding(full, config('q3'))).toBeNull()
   })
 })
 

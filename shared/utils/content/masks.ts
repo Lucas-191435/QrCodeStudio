@@ -1,5 +1,9 @@
 /** Tira o que o campo não aceita e põe a pontuação. Aplicar de novo não muda o resultado. */
-export type Mask = (text: string) => string
+export interface Mask {
+  (text: string): string
+  /** O texto cresce a partir da direita, como um valor em dinheiro. O cursor conta os números depois dele. */
+  fromEnd?: boolean
+}
 
 export function onlyDigits(text: string): string {
   return text.replace(/\D/g, '')
@@ -48,10 +52,25 @@ export const maskEmail: Mask = text => text.replace(/\s/g, '')
 export const maskUuid: Mask = text =>
   fit(text.toLowerCase().replace(/[^\da-f]/g, '').slice(0, 32), '########-####-####-####-############')
 
-export const maskAmount: Mask = text => text.replace(/[^\d.,]/g, '')
+/** Valor em reais, a partir dos centavos: 1, 10, 105 e 1050 viram "0,01", "0,10", "1,05" e "10,50". Até 9.999.999.999,99. */
+export const maskAmount: Mask = (text) => {
+  const digits = onlyDigits(text).replace(/^0+/, '').slice(0, 12)
+  if (digits === '') return ''
+  const padded = digits.padStart(3, '0')
+  const units = padded.slice(0, -2).replace(/\B(?=(?:\d{3})+$)/g, '.')
+  return `${units},${padded.slice(-2)}`
+}
+maskAmount.fromEnd = true
 
 /** Identificador do Pix: letras e números, até 25. */
 export const maskTxid: Mask = text => text.replace(/[^a-z\d]/gi, '').slice(0, 25)
+
+/** A posição que deixa `count` números depois dela, antes da pontuação que houver ali. */
+function caretFromEnd(value: string, count: number): number {
+  let caret = value.length
+  while (caret > 0 && onlyDigits(value.slice(caret - 1)).length <= count) caret--
+  return caret
+}
 
 /**
  * Aplica a máscara e diz onde o cursor fica: depois do mesmo caractere. Sem isso, corrigir um número
@@ -60,5 +79,6 @@ export const maskTxid: Mask = text => text.replace(/[^a-z\d]/gi, '').slice(0, 25
 export function applyMask(mask: Mask, text: string, caret: number): { value: string, caret: number } {
   const value = mask(text)
   if (caret >= text.length) return { value, caret: value.length }
+  if (mask.fromEnd) return { value, caret: caretFromEnd(value, onlyDigits(text.slice(caret)).length) }
   return { value, caret: Math.min(mask(text.slice(0, caret)).length, value.length) }
 }

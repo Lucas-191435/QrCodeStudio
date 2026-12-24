@@ -1,3 +1,23 @@
+<script setup lang="ts">
+const route = useRoute()
+const error = useError()
+
+/** O Tour explica a página principal. A Página do link e a de erro usam este layout, mas não têm o que ele aponta. */
+const canTour = computed(() => route.path === '/' && !error.value)
+const touring = ref(false)
+// Saiu da página com o Tour aberto (o "Voltar" do navegador): não reabre sozinho na volta.
+watch(canTour, (can) => {
+  if (!can) touring.value = false
+})
+
+const tourButton = useTemplateRef<HTMLButtonElement>('tourButton')
+
+function onTourClose(): void {
+  touring.value = false
+  tourButton.value?.focus({ preventScroll: true })
+}
+</script>
+
 <template>
   <div class="flex min-h-dvh flex-col">
     <AppIconSprite />
@@ -70,6 +90,16 @@
             <small class="mt-0.75 block text-2xs font-semibold tracking-[0.14em] text-navy-accent uppercase max-sm:hidden">gerador de QR Codes</small>
           </span>
         </NuxtLink>
+        <button
+          v-if="canTour"
+          ref="tourButton"
+          class="ml-auto inline-flex h-9 shrink-0 items-center gap-1.75 rounded-full border border-white/28 px-3.5 text-sm font-semibold whitespace-nowrap hover:bg-white/10"
+          type="button"
+          aria-haspopup="dialog"
+          @click="touring = true"
+        >
+          <AppIcon name="help" />Como funciona
+        </button>
       </div>
     </header>
 
@@ -92,6 +122,10 @@
     </footer>
 
     <AppToasts />
+    <AppTour
+      v-if="touring && canTour"
+      @close="onTourClose"
+    />
   </div>
 </template>
 

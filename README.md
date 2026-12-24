@@ -78,7 +78,7 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 - **Gerar e depois salvar.** "Gerar QR Code" mostra o resultado no Destaque sem gravar nada. Depois da primeira geração aparece o "Salvar no histórico", que grava o que o Destaque mostra, sem chamar a API de novo. Ele fica bloqueado, com uma dica, quando o formulário mudou depois de gerar ou quando aquele QR Code já está salvo. Gerar algo que já está no histórico só marca o item.
 - **QR Code não salvo:** reexibir ou editar um item com um QR gerado e ainda não salvo pede para descartá-lo antes. F5 ou fechar a aba nesse estado mostra o aviso do navegador. Excluir outro item ou limpar o histórico não mexe no QR não salvo.
 - **Download** do arquivo com o nome e a extensão certos (ex.: `qr-supranet-com-br.svg`), salvo ou não.
-- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Cada item mostra um resumo legível, como o nome da rede ou do contato, sem a senha nem a chave Pix. Clicar num item recarrega o formulário, com o tipo e os campos como foram digitados, e o Destaque. A mesma configuração nunca aparece duas vezes. Dá para limpar tudo, com confirmação.
+- **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Cada item mostra um resumo legível, como o nome da rede ou do contato, sem a senha nem a chave Pix. Clicar num item recarrega o formulário, com o tipo e os campos como foram digitados, e o Destaque. A mesma configuração nunca aparece duas vezes. Com o histórico cheio, um aviso junto do "Salvar no histórico" diz qual item, o mais antigo, vai sair, e outro confirma depois de salvar. Dá para limpar tudo, com confirmação.
 - **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma versão gerada e não salva pede confirmação; em "Cancelar", descartar volta o formulário ao item original. Salvar sem mudar nada só sobe o item para o topo. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
 - **Preferências padrão.** "Usar como padrão" salva no navegador o tamanho, as cores e o formato atuais, e o formulário passa a abrir com eles. "Restaurar padrão original" volta a 300 px, preto sobre branco, PNG. O conteúdo nunca é salvo junto, e abrir um item do histórico não muda as preferências.
 - **Compartilhar por link.** O botão "Compartilhar", no Destaque, entrega um link do QR Code exibido, salvo ou não. No computador ele copia o link; em aparelhos de toque, abre o menu de compartilhamento. Se o navegador não permitir copiar, o link aparece num campo para copiar à mão.
@@ -86,6 +86,7 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
   - **Não viram link:** Wi-Fi, contato, Pix e códigos de verificação em duas etapas (`otpauth:`), mesmo colados no tipo Texto. Nesses casos, a app sugere baixar a imagem.
   - **Limite de 2.000 caracteres** no link inteiro: cerca de 1.400 caracteres de conteúdo, ou menos com acentos e emojis.
   - **Em `localhost`, o link só abre na própria máquina.** Ele usa o endereço em que a app foi aberta. Para enviar a outra pessoa, a app precisa estar num endereço que ela alcance.
+- **Tour guiado.** O botão "Como funciona", no cabeçalho, explica a tela em cinco passos: tipo de conteúdo, visual, gerar e salvar, Destaque e histórico. Ele só abre pelo botão e não muda nada: não preenche, não gera e não salva. Funciona com o mouse, o toque e o teclado (setas, Enter e Esc), e ao fechar a página volta para onde estava.
 - **Feedback:** avisos curtos (toasts) ao gerar (dizendo o que fazer para salvar), ao salvar no histórico, ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
 - **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
 
@@ -95,9 +96,9 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 app/                     interface (Vue), roda no navegador e no SSR
 ├── pages/index.vue      a página principal: liga formulário, Destaque e histórico
 ├── pages/qr.vue         a página que abre um link compartilhado
-├── layouts/default.vue  cabeçalho, rodapé e área dos avisos
+├── layouts/default.vue  cabeçalho (com o botão do tour), rodapé e área dos avisos
 ├── components/          agrupados por parte da tela, usados pelo nome do arquivo
-│   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, TextField, FieldError…
+│   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, AppTour, TextField, FieldError…
 │   ├── form/            QrForm e os campos (tipo, tamanho, cores, formato)
 │   │   └── content/     um componente por tipo de conteúdo
 │   ├── highlight/       QrHighlight, QrStage (imagem, carregando e erro), QrShare
@@ -106,7 +107,7 @@ app/                     interface (Vue), roda no navegador e no SSR
 ├── stores/              stores Pinia: history.ts e preferences.ts
 ├── repositories/        adaptadores localStorage: local-history.ts e local-preferences.ts
 ├── plugins/             history.client.ts e preferences.client.ts: ligam cada store ao adaptador
-├── utils/               cliente do proxy, nome do arquivo, opções do formulário…
+├── utils/               cliente do proxy, nome do arquivo, opções do formulário, passos e posição do tour…
 └── assets/css/main.css  Tailwind CSS v4 e os tokens da identidade visual
 server/                  Nitro (servidor do Nuxt)
 ├── api/qr.get.ts        GET /api/qr: proxy para o goQR.me
@@ -133,13 +134,14 @@ tests/                   testes com bun test (shared/, app/ e server/)
 - **O link compartilhado leva a configuração inteira**, em `/qr#1.<dados>`, em vez de um código curto que aponta para um banco. O container da avaliação roda sem volume, então links curtos parariam de abrir quando ele fosse removido.
   - Os dados são um JSON em base64url, porque o roteador do Nuxt reescreve o que vem depois do `#` e um conteúdo com `%26` chegaria alterado.
   - O `1` é a versão do formato. Se ele mudar, os links já enviados continuam abrindo pelo leitor da versão 1.
+- **Tour sem biblioteca.** O `<dialog>` nativo já prende o foco, bloqueia a página e fecha com Esc. Sobra calcular a posição do balão, em funções puras com testes (`app/utils/tour.ts`). Uma biblioteca pronta, como o driver.js, custaria cerca de 17 kB comprimidos e ainda precisaria ser adaptada à identidade visual. Os componentes só levam um atributo `data-tour` e não conhecem o tour.
 - **O histórico guarda a configuração, não a imagem.** A imagem "sempre vem da API". As miniaturas são pedidas ao proxy com 96 px, em vez do tamanho original, e com `loading="lazy"`.
 - **O tipo de conteúdo é da app, não da API.** O goQR.me só codifica um texto. Cada tipo é um módulo de funções puras em `shared/utils/content/` que monta esse texto, então o proxy e a chamada à API são os mesmos para todos, e um tipo novo não mexe neles.
 - **O histórico guarda o tipo e os campos**, além do texto montado, em vez de deduzir o tipo pelo texto. Assim a edição reabre o que a pessoa digitou ("João" num Pix volta com acento, embora o padrão exija "Joao" no QR Code). Na leitura, a app monta o texto de novo a partir dos campos: se não bater com o salvo, ou se o item não tiver tipo, ele abre como Texto, sem se perder.
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 431 testes unitários com `bun test`. Eles cobrem a validação, os sete tipos de conteúdo (com o exemplo do manual do Pix conferido caractere por caractere), a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o link compartilhado (ida e volta, links alterados e bloqueios), o adaptador `localStorage` (cheio, corrompido e bloqueado), as preferências e as stores com um repositório falso.
+- **Testes:** 461 testes unitários com `bun test`. Eles cobrem a validação, os sete tipos de conteúdo (com o exemplo do manual do Pix conferido caractere por caractere), a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, a posição do tour na tela, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o link compartilhado (ida e volta, links alterados e bloqueios), o adaptador `localStorage` (cheio, corrompido e bloqueado), as preferências e as stores com um repositório falso.
 
 ## Integração com o goQR.me
 

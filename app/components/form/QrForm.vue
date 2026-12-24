@@ -18,6 +18,8 @@ const props = defineProps<{
   conflict: string | null
   /** Por que o "Salvar" está bloqueado, ou null se pode salvar. */
   saveBlock: string | null
+  /** O que a pessoa precisa saber antes de salvar (ex.: o histórico está cheio), ou null. Não bloqueia. */
+  saveNotice: string | null
   /** O "Salvar" aparece: na Edição, ou depois da primeira Geração com sucesso. */
   showSave: boolean
   /** O padrão em vigor: as Preferências salvas ou o Padrão original. */
@@ -152,7 +154,10 @@ function onContentKeydown(event: KeyboardEvent): void {
       </button>
     </div>
 
-    <QrContentTypeField v-model="form.contentType" />
+    <QrContentTypeField
+      v-model="form.contentType"
+      data-tour="content-type"
+    />
 
     <div
       ref="content"
@@ -209,6 +214,7 @@ function onContentKeydown(event: KeyboardEvent): void {
 
     <QrSizeField
       v-model="form.size"
+      data-tour="appearance"
       :error="errors.size"
     />
 
@@ -242,12 +248,14 @@ function onContentKeydown(event: KeyboardEvent): void {
 
     <QrFormatField
       v-model="form.format"
+      data-tour="appearance"
       :error="errors.format"
     />
 
     <!-- Fora da Edição, para não confundir com o "Salvar alterações". -->
     <QrPreferencesActions
       v-if="!editing"
+      data-tour="appearance"
       :appearance="appearance"
       :current="defaultAppearance"
       :has-saved="hasPreferences"
@@ -269,6 +277,7 @@ function onContentKeydown(event: KeyboardEvent): void {
 
     <div
       class="grid gap-2"
+      data-tour="generate"
       :class="showSave ? 'sm:grid-cols-2' : ''"
     >
       <button
@@ -292,7 +301,7 @@ function onContentKeydown(event: KeyboardEvent): void {
         class="btn btn-secondary w-full aria-disabled:cursor-not-allowed aria-disabled:opacity-55 aria-disabled:hover:border-line-strong"
         type="button"
         :aria-disabled="!!saveBlock || loading"
-        :aria-describedby="saveBlock ? 'qr-save-hint' : undefined"
+        :aria-describedby="saveBlock || saveNotice ? 'qr-save-hint' : undefined"
         @click="onSave"
       >
         <AppIcon name="check" />{{ editing ? 'Salvar alterações' : 'Salvar no histórico' }}
@@ -304,6 +313,18 @@ function onContentKeydown(event: KeyboardEvent): void {
       class="-mt-2.5 text-xs text-ink-3"
     >
       {{ saveBlock }}
+    </p>
+    <p
+      v-else-if="showSave && saveNotice"
+      id="qr-save-hint"
+      class="flex items-start gap-2.5 rounded-xl bg-warn-soft px-3.5 py-2.75 text-sm leading-[1.4] text-warn-ink"
+      role="status"
+    >
+      <AppIcon
+        name="alert"
+        class="mt-px"
+      />
+      <span class="min-w-0 [overflow-wrap:anywhere]">{{ saveNotice }}</span>
     </p>
   </form>
 </template>

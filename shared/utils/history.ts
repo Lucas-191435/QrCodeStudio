@@ -28,6 +28,15 @@ export function addToHistory(
   return [item, ...items.filter(existing => !sameQrConfig(existing.config, item.config))].slice(0, limit)
 }
 
+/** O item mais antigo, que sai se esta Configuração for salva com o histórico cheio, ou null se nenhum sai. */
+export function evictedByAdding(
+  items: readonly HistoryItem[],
+  config: Readonly<QrConfig>,
+  limit: number = HISTORY_LIMIT
+): HistoryItem | null {
+  return items.length >= limit && !findSameConfig(items, config) ? items.at(-1) ?? null : null
+}
+
 /**
  * Substitui o item de mesmo id (Edição) e o põe no topo; se o id não existir, entra como novo.
  * Outro item com a mesma Configuração também sai, para nunca haver repetidos
