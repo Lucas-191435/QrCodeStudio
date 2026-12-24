@@ -109,6 +109,17 @@
       viewBox="0 0 24 24"
     ><path d="M6 6l12 12M18 6L6 18" /></symbol>
     <symbol
+      id="icon-help"
+      viewBox="0 0 24 24"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+      />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8M12 16.5v.01" />
+    </symbol>
+    <symbol
       id="icon-text"
       viewBox="0 0 24 24"
     ><path d="M5 7V5h14v2M12 5v14M9 19h6" /></symbol>

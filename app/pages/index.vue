@@ -4,7 +4,7 @@ import type { HistoryItem } from '#shared/types/history'
 import type { QrPreferences } from '#shared/types/preferences'
 import type { QrConfig } from '#shared/types/qr'
 import { summaryText } from '#shared/utils/content'
-import { findSameConfig } from '#shared/utils/history'
+import { evictedByAdding, findSameConfig, HISTORY_LIMIT } from '#shared/utils/history'
 import type { QrGenerationOutcome } from '~/composables/useQrGenerator'
 import type { ConfirmDialogApi } from '~/utils/confirm'
 import { currentDraft, EDIT_CONFLICT_MESSAGE, saveBlock as getSaveBlock, showSave as getShowSave } from '~/utils/draft'
@@ -58,6 +58,13 @@ const saveBlock = computed(() => getSaveBlock({
   shown: currentConfig.value,
   items: history.items
 }))
+
+/** Aviso, não bloqueio: com o histórico cheio, salvar um QR Code novo tira o mais antigo. A Edição não tira nenhum. */
+const saveNotice = computed(() => {
+  if (editing.value || saveBlock.value || !currentConfig.value) return null
+  const evicted = evictedByAdding(history.items, currentConfig.value)
+  return evicted && `O histórico está cheio (${HISTORY_LIMIT} de ${HISTORY_LIMIT}). Ao salvar, o mais antigo sai: "${truncateText(summaryText(evicted.content))}".`
+})
 
 /** Houve alguma Geração com sucesso nesta página: a partir daí o "Salvar" aparece na criação. */
 const everGenerated = ref(false)
@@ -171,8 +178,10 @@ async function onSave(): Promise<void> {
   if (!validForm.value || saveBlock.value) return
   const { config, content } = validForm.value
   if (!item) {
+    const evicted = evictedByAdding(history.items, config)
     await history.add(config, content)
     if (history.saveError) toast.error('O QR Code está na lista desta aba, mas não foi possível salvá-lo neste navegador.')
+    else if (evicted) toast.info(`QR Code salvo. O histórico estava cheio, e o mais antigo saiu: "${truncateText(summaryText(evicted.content))}".`, 6000)
     else toast.success('QR Code salvo no histórico.')
     return
   }
@@ -297,6 +306,7 @@ async function onRestorePreferences(): Promise<void> {
           :editing="editing"
           :conflict="conflict"
           :save-block="saveBlock"
+          :save-notice="saveNotice"
           :show-save="showSave"
           :default-appearance="preferences.current"
           :has-preferences="preferences.saved !== null"
@@ -311,6 +321,7 @@ async function onRestorePreferences(): Promise<void> {
       <!-- Fixo na rolagem quando o formulário é mais alto que a tela. Em janelas baixas, o "Baixar" ficaria cortado. -->
       <QrHighlight
         ref="highlight"
+        data-tour="highlight"
         class="scroll-mt-20 lg:[@media(min-height:720px)]:sticky lg:[@media(min-height:720px)]:top-20"
         :status="generator.status.value"
         :image="generator.image.value"
@@ -321,6 +332,7 @@ async function onRestorePreferences(): Promise<void> {
     </div>
 
     <QrHistory
+      data-tour="history"
       :items="history.items"
       :ready="history.ready"
       :current="currentConfig"

@@ -39,7 +39,13 @@ describe('máscaras', () => {
     [maskUuid, '123E4567E12B12D1A456426655440000', '123e4567-e12b-12d1-a456-426655440000'],
     [maskUuid, '12xz3e', '123e'],
     [maskAmount, 'R$ 1.234,50', '1.234,50'],
-    [maskAmount, '-10abc', '10'],
+    [maskAmount, '-10abc', '0,10'],
+    [maskAmount, '1', '0,01'],
+    [maskAmount, '0,105', '1,05'],
+    [maskAmount, '1.234,567', '12.345,67'],
+    [maskAmount, '123456789', '1.234.567,89'],
+    [maskAmount, '0,0', ''],
+    [maskAmount, '9.999.999.999,999', '9.999.999.999,99'],
     [maskTxid, 'PEDIDO 123-á', 'PEDIDO123'],
     [maskTxid, 'a'.repeat(30), 'a'.repeat(25)]
   ])('%#: %p %p', (mask, text, expected) => {
@@ -49,6 +55,16 @@ describe('máscaras', () => {
 })
 
 describe('applyMask', () => {
+  test('no valor, o cursor mantém os números à sua direita', () => {
+    // Digitou o 9 em "1.2|34,50".
+    expect(applyMask(maskAmount, '1.2934,50', 4)).toEqual({ value: '12.934,50', caret: 4 })
+    // Apagou o 2 de "1.2|34,50".
+    expect(applyMask(maskAmount, '1.34,50', 2)).toEqual({ value: '134,50', caret: 1 })
+    // Apagou a vírgula: ela volta, e o cursor passa para antes dela.
+    expect(applyMask(maskAmount, '1050', 2)).toEqual({ value: '10,50', caret: 2 })
+    expect(applyMask(maskAmount, '0,105', 5)).toEqual({ value: '1,05', caret: 4 })
+  })
+
   test('digitando no fim, o cursor acompanha a pontuação', () => {
     expect(applyMask(maskCpf, '1234', 4)).toEqual({ value: '123.4', caret: 5 })
   })

@@ -25,11 +25,11 @@ export function useToast() {
     toasts.value = toasts.value.filter(toast => toast.id !== id)
   }
 
-  function show(kind: ToastKind, message: string): void {
+  function show(kind: ToastKind, message: string, duration = DURATION_MS[kind]): void {
     if (import.meta.server) return
     const id = ++nextId
     toasts.value = [...toasts.value, { id, kind, message }].slice(-MAX_VISIBLE)
-    setTimeout(() => dismiss(id), DURATION_MS[kind])
+    setTimeout(() => dismiss(id), duration)
   }
 
   return {
@@ -37,6 +37,7 @@ export function useToast() {
     dismiss,
     success: (message: string) => show('success', message),
     error: (message: string) => show('error', message),
-    info: (message: string) => show('info', message)
+    /** `duration` em ms, para avisos mais longos que o comum. */
+    info: (message: string, duration?: number) => show('info', message, duration)
   }
 }

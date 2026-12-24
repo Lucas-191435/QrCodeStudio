@@ -111,7 +111,7 @@ const countOf = (text: string, max: number) => ({ value: toPlainText(text).lengt
         optional
         prefix="R$"
         placeholder="0,00"
-        inputmode="decimal"
+        inputmode="numeric"
         :mask="maskAmount"
         hint="Vazio: quem paga escolhe."
         :error="errors?.amount"

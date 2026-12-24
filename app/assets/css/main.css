@@ -80,6 +80,7 @@
   --shadow-soft: 0 1px 2px rgb(1 45 61 / 6%), 0 1px 1px rgb(1 45 61 / 4%);
   --shadow-raised: 0 14px 34px -10px rgb(1 45 61 / 22%), 0 2px 6px rgb(1 45 61 / 6%);
   --shadow-cta: 0 8px 18px -8px rgb(250 70 22 / 80%);
+  --shadow-spotlight: 0 0 0 3px var(--color-brand), 0 0 0 200vmax rgb(1 45 61 / 55%); /* anel do Tour: escurece o resto da tela */
   --shadow-selected: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-navy);
 
   /* pontos de quebra do layout: 560px (celular) e 960px (duas colunas) */
