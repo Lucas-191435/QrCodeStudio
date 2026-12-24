@@ -84,6 +84,27 @@
       viewBox="0 0 24 24"
     ><path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" /></symbol>
     <symbol
+      id="icon-share"
+      viewBox="0 0 24 24"
+    >
+      <circle
+        cx="18"
+        cy="5"
+        r="2.6"
+      />
+      <circle
+        cx="6"
+        cy="12"
+        r="2.6"
+      />
+      <circle
+        cx="18"
+        cy="19"
+        r="2.6"
+      />
+      <path d="M8.3 10.7l7.4-4.4M8.3 13.3l7.4 4.4" />
+    </symbol>
+    <symbol
       id="icon-close"
       viewBox="0 0 24 24"
     ><path d="M6 6l12 12M18 6L6 18" /></symbol>

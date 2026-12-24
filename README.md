@@ -81,6 +81,11 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 - **Histórico** dos últimos 10 QR Codes, salvo no `localStorage`: sobrevive ao F5 e a fechar o navegador. Cada item mostra um resumo legível, como o nome da rede ou do contato, sem a senha nem a chave Pix. Clicar num item recarrega o formulário, com o tipo e os campos como foram digitados, e o Destaque. A mesma configuração nunca aparece duas vezes. Dá para limpar tudo, com confirmação.
 - **Editar e excluir itens do histórico.** "Editar" abre o item no formulário, com o aviso "Editando" e dois botões. "Gerar QR Code" mostra a nova versão no Destaque, sem mexer no histórico. "Salvar alterações" só fica habilitado depois de gerar a versão atual do formulário; ele substitui o item, que sobe para o topo, sem virar um item novo e sem chamar a API de novo. Se a edição deixar o item igual a outro do histórico, o "Gerar" é bloqueado com um aviso, sem chamar a API. Sair da edição com uma versão gerada e não salva pede confirmação; em "Cancelar", descartar volta o formulário ao item original. Salvar sem mudar nada só sobe o item para o topo. Se a geração falhar, o item não muda. "Excluir" pede confirmação e leva o foco para o item vizinho.
 - **Preferências padrão.** "Usar como padrão" salva no navegador o tamanho, as cores e o formato atuais, e o formulário passa a abrir com eles. "Restaurar padrão original" volta a 300 px, preto sobre branco, PNG. O conteúdo nunca é salvo junto, e abrir um item do histórico não muda as preferências.
+- **Compartilhar por link.** O botão "Compartilhar", no Destaque, entrega um link do QR Code exibido, salvo ou não. No computador ele copia o link; em aparelhos de toque, abre o menu de compartilhamento. Se o navegador não permitir copiar, o link aparece num campo para copiar à mão.
+  - **Quem abre o link** vê a página `/qr`, só com aquele QR Code, o conteúdo escrito, "Baixar" e "Criar o meu QR Code". Ela não mexe no histórico nem nas preferências de quem abre, e nunca redireciona sozinha para o conteúdo.
+  - **Não viram link:** Wi-Fi, contato, Pix e códigos de verificação em duas etapas (`otpauth:`), mesmo colados no tipo Texto. Nesses casos, a app sugere baixar a imagem.
+  - **Limite de 2.000 caracteres** no link inteiro: cerca de 1.400 caracteres de conteúdo, ou menos com acentos e emojis.
+  - **Em `localhost`, o link só abre na própria máquina.** Ele usa o endereço em que a app foi aberta. Para enviar a outra pessoa, a app precisa estar num endereço que ela alcance.
 - **Feedback:** avisos curtos (toasts) ao gerar (dizendo o que fazer para salvar), ao salvar no histórico, ao salvar uma edição, ao carregar do histórico, ao baixar, ao excluir, ao limpar e quando algo falha.
 - **Acessibilidade e responsividade:** funciona a partir de 360 px de largura, navegação por teclado, link "Ir para o conteúdo", contraste AA nas cores e respeito a "reduzir movimento".
 
@@ -88,15 +93,16 @@ Com [Bun](https://bun.sh) 1.5.0 instalado:
 
 ```
 app/                     interface (Vue), roda no navegador e no SSR
-├── pages/index.vue      a página: liga formulário, Destaque e histórico
+├── pages/index.vue      a página principal: liga formulário, Destaque e histórico
+├── pages/qr.vue         a página que abre um link compartilhado
 ├── layouts/default.vue  cabeçalho, rodapé e área dos avisos
 ├── components/          agrupados por parte da tela, usados pelo nome do arquivo
 │   ├── ui/              AppIcon, AppIconSprite, AppToasts, AppConfirmDialog, TextField, FieldError…
 │   ├── form/            QrForm e os campos (tipo, tamanho, cores, formato)
 │   │   └── content/     um componente por tipo de conteúdo
-│   ├── highlight/       QrHighlight
+│   ├── highlight/       QrHighlight, QrStage (imagem, carregando e erro), QrShare
 │   └── history/         QrHistory, QrHistoryItem
-├── composables/         useQrGenerator, useQrDownload, usePreferredAppearance, useToast, useVisitedFields
+├── composables/         useQrGenerator, useQrDownload, useShareLink, usePreferredAppearance, useToast, useVisitedFields
 ├── stores/              stores Pinia: history.ts e preferences.ts
 ├── repositories/        adaptadores localStorage: local-history.ts e local-preferences.ts
 ├── plugins/             history.client.ts e preferences.client.ts: ligam cada store ao adaptador
@@ -110,7 +116,7 @@ server/                  Nitro (servidor do Nuxt)
 └── plugins/shutdown.ts  encerra o servidor ao receber SIGTERM/SIGINT
 shared/                  código usado pelos dois lados, sem dependência do Nuxt
 ├── types/               QrConfig, Content, QrError, HistoryItem, HistoryRepository, QrPreferences…
-└── utils/               validação, montagem das URLs, regras do histórico, contraste
+└── utils/               validação, montagem das URLs, link compartilhado, regras do histórico, contraste
     └── content/         um arquivo por tipo: monta, valida, lê e resume o conteúdo
 tests/                   testes com bun test (shared/, app/ e server/)
 ```
@@ -124,13 +130,16 @@ tests/                   testes com bun test (shared/, app/ e server/)
 - **Histórico atrás de uma interface.** A store Pinia depende só de `HistoryRepository` (`list`, `add`, `replace`, `remove`, `clear`). A implementação entregue grava no `localStorage`, como o enunciado pede. A interface é assíncrona mesmo com o `localStorage` síncrono, para que um adaptador remoto entre sem mudar a store nem os componentes.
 - **Histórico só no navegador.** O `localStorage` não existe no servidor. Por isso o HTML do servidor vem com um esqueleto no lugar da lista, e o histórico é lido depois que a página carrega, sem diferença de hidratação. O que está salvo é validado na leitura: dados corrompidos, de outra versão ou inválidos são descartados sem quebrar a página. Se o navegador bloquear o armazenamento ou ele encher, a app avisa e o histórico vale só até fechar a aba.
 - **Preferências no mesmo padrão do histórico:** interface de repositório, adaptador `localStorage` e leitura depois da hidratação. O HTML do servidor vem com o padrão original, então quem tem preferências salvas pode ver a troca por um instante. Evitar isso exigiria um cookie enviado em toda requisição. Se a pessoa mexer no tamanho, nas cores ou no formato antes de a leitura terminar, vale o que ela escolheu.
+- **O link compartilhado leva a configuração inteira**, em `/qr#1.<dados>`, em vez de um código curto que aponta para um banco. O container da avaliação roda sem volume, então links curtos parariam de abrir quando ele fosse removido.
+  - Os dados são um JSON em base64url, porque o roteador do Nuxt reescreve o que vem depois do `#` e um conteúdo com `%26` chegaria alterado.
+  - O `1` é a versão do formato. Se ele mudar, os links já enviados continuam abrindo pelo leitor da versão 1.
 - **O histórico guarda a configuração, não a imagem.** A imagem "sempre vem da API". As miniaturas são pedidas ao proxy com 96 px, em vez do tamanho original, e com `loading="lazy"`.
 - **O tipo de conteúdo é da app, não da API.** O goQR.me só codifica um texto. Cada tipo é um módulo de funções puras em `shared/utils/content/` que monta esse texto, então o proxy e a chamada à API são os mesmos para todos, e um tipo novo não mexe neles.
 - **O histórico guarda o tipo e os campos**, além do texto montado, em vez de deduzir o tipo pelo texto. Assim a edição reabre o que a pessoa digitou ("João" num Pix volta com acento, embora o padrão exija "Joao" no QR Code). Na leitura, a app monta o texto de novo a partir dos campos: se não bater com o salvo, ou se o item não tiver tipo, ele abre como Texto, sem se perder.
 - **Bun no desenvolvimento e na produção.** Os scripts usam `bun --bun`, para o Bun ser o runtime também no desenvolvimento, mesmo com o Node instalado. O Nitro usa o preset `bun`, e o container roda `bun run .output/server/index.mjs`. A versão é fixa (`packageManager: bun@1.5.0` e a imagem `oven/bun:1.5.0`), e o `bun.lock` é versionado e instalado com `--frozen-lockfile`. Assim, a imagem montada hoje e daqui a um mês usa as mesmas versões. Os testes também rodam no Bun (`bun test`).
 - **Docker em duas fases.** A primeira instala as dependências e faz o build. A segunda, sobre `oven/bun:1.5.0-slim`, leva só a pasta `.output` e roda com o usuário `bun`, sem root: sem código-fonte e sem `node_modules`. Como o Bun é o processo principal do container e não trata sinais por padrão, um plugin do servidor encerra o processo ao receber `SIGTERM`/`SIGINT`. Sem ele, o `Ctrl+C` e o `docker stop` ficariam travados.
 - **Tailwind CSS v4.** As cores, a fonte (Titillium Web), a escala de texto, as sombras e as animações estão no `@theme` de `app/assets/css/main.css`, com o contraste de cada cor comentado. A paleta padrão do Tailwind foi desligada: só existem as cores do projeto. As cores partem da identidade da Supranet, ajustadas para contraste AA.
-- **Testes:** 383 testes unitários com `bun test`. Eles cobrem a validação, os sete tipos de conteúdo (com o exemplo do manual do Pix conferido caractere por caractere), a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o adaptador `localStorage` (cheio, corrompido e bloqueado), as preferências e as stores com um repositório falso.
+- **Testes:** 431 testes unitários com `bun test`. Eles cobrem a validação, os sete tipos de conteúdo (com o exemplo do manual do Pix conferido caractere por caractere), a montagem das URLs, o proxy (com um goQR falso), o limite de requisições (com relógio falso), o cliente do navegador, as regras do histórico e do QR não salvo (quando o "Salvar" fica livre, o que pede confirmação), o link compartilhado (ida e volta, links alterados e bloqueios), o adaptador `localStorage` (cheio, corrompido e bloqueado), as preferências e as stores com um repositório falso.
 
 ## Integração com o goQR.me
 
@@ -164,6 +173,12 @@ A app não tem login nem banco. O que ela protege é o proxy, que gasta recurso 
   - **Cache:** a resposta é `private`, então só o navegador da pessoa a guarda, por até 7 dias, nunca um cache compartilhado.
   - **Histórico:** se a pessoa salvar, os dados ficam em texto puro no `localStorage`. Sem a senha não daria para refazer nem editar o QR Code. Excluir o item ou limpar o histórico os apaga de lá.
   - **Na tela:** a senha começa oculta, e ela e a chave Pix não aparecem no histórico, no Destaque nem no nome do arquivo. Quem cola um `WIFI:…` pronto no tipo Texto vê o texto inteiro.
+- **Quem tem o link compartilhado vê o conteúdo**, e um link enviado não pode ser cancelado.
+  - **O base64url não protege nada:** é só codificação, e qualquer pessoa consegue ler. A proteção é não criar links de Wi-Fi, contato, Pix e `otpauth:`. A página também recusa links desses tipos montados à mão, para ninguém divulgar um Pix falso no endereço da app.
+  - **O que a regra não reconhece:** uma senha digitada como texto comum, uma URL privada ou um Pix colado na mensagem do WhatsApp. Por isso há um aviso fixo junto do botão.
+  - **Os dados vão depois do `#`**, que o navegador não envia ao abrir a página. O limite disso: para mostrar a imagem, a página pede o `/api/qr` com o conteúdo na URL, como a tela principal.
+  - **O link é entrada não confiável:** passa pelas mesmas validações do formulário, e o conteúdo aparece como texto, não como link clicável, com os caracteres invisíveis marcados. A página pede para não ser indexada. Ela não sabe se um endereço é malicioso, então avisa para conferir antes de escanear.
+  - **Cada abertura conta no limite de requisições** abaixo, salvo se a imagem já estiver no cache do navegador.
 - **O Pix é conferido só no formato.** A app não consulta o Banco Central: ela não sabe se a chave existe nem de quem é. Por isso a tela pede para testar no app do banco antes de divulgar.
 
 - **Validação no servidor.** O `/api/qr` valida tudo com as mesmas regras do formulário antes de chamar o goQR. O endereço do goQR é fixo, configurado no servidor: o usuário só manda os parâmetros e nunca escolhe para onde o servidor faz a requisição (sem SSRF).
@@ -185,7 +200,9 @@ A app não tem login nem banco. O que ela protege é o proxy, que gasta recurso 
 - **Histórico no servidor (SQLite).** Ficou de fora porque o container da avaliação roda sem volume (o arquivo do banco sumiria com o container) e, sem login, um banco no servidor misturaria o histórico de todo mundo. Para fazer: criar `server/api/history` com `bun:sqlite` (já vem no Bun, sem compilar nada no Docker), identificar o usuário por um cookie de sessão anônima, escrever um adaptador `app/repositories/api-history.ts` que implementa `HistoryRepository` chamando essa API, e trocá-lo no plugin `history.client.ts`. A store, os composables e os componentes não mudam. No Docker, persistir com `-v qr-data:/app/.data`.
 - **Cache das imagens no servidor** com `useStorage()` do Nitro. Hoje o cache é só HTTP, no navegador.
 - **Testes de ponta a ponta e de componentes.** Os fluxos foram conferidos num Chrome automatizado contra o container de produção, mas esses scripts não estão no repositório. O próximo passo seria Playwright no CI e testes de componente com Vitest e `@nuxt/test-utils`.
+- **Menu de compartilhamento num celular.** O navegador só o oferece em HTTPS (ou em `localhost`). Ele foi conferido com uma simulação, não num aparelho.
+- **Link curto, com expiração e cancelamento.** Esconderia o conteúdo do endereço, mas exige um banco com volume e, para cancelar, saber quem criou o link.
 - **Leitura em aparelhos.** Os QR Codes de Pix, de contato e de WhatsApp gerados pela app foram lidos de volta pelo leitor do goQR.me e vieram idênticos. Falta testar com câmeras de iPhone e Android (rede oculta e acentos no contato são os pontos que mais variam) e com apps de banco.
 - **Pix dinâmico**, com cobrança e confirmação de pagamento: exige um banco ou PSP. O que a app gera é o estático.
 - **Um QR Code para as duas lojas.** Um QR Code leva a um endereço só. Para abrir a loja certa em cada celular, seria preciso uma página de redirecionamento.
-- **Extras sugeridos no enunciado:** tema escuro e links para compartilhar um QR Code específico.
+- **Tema escuro**, sugerido como extra no enunciado.
